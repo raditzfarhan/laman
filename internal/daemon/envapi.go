@@ -40,8 +40,15 @@ func (d *daemon) envSite(w http.ResponseWriter, host string) (sites.Site, bool) 
 	s, ok := d.siteByHost(host)
 	if !ok {
 		fail(w, http.StatusNotFound, "no site %s", host)
+		return s, false
 	}
-	return s, ok
+	// A proxy site has no folder; an empty Path would point every .env path
+	// at the daemon's working directory.
+	if s.Path == "" {
+		fail(w, http.StatusBadRequest, "%s has no project folder", host)
+		return s, false
+	}
+	return s, true
 }
 
 // envReadable stats .env; it answers 400 itself when .env is absent or too big.

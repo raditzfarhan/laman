@@ -43,6 +43,24 @@ func TestEnvRoutesRefuseApps(t *testing.T) {
 	}
 }
 
+// A proxy site has no folder: an empty Path would make every .env path
+// relative to the daemon's working directory.
+func TestEnvRoutesRefuseSitesWithoutFolder(t *testing.T) {
+	cwd := t.TempDir()
+	t.Chdir(cwd)
+	writeFile(t, cwd, ".env", "NOT_A_SITE=1\n")
+	_, mux := detailFixture(t, sites.Site{Name: "api", Host: "api.test", Kind: sites.KindProxy})
+	if rec := call(mux, "GET", "/api/env?site=api.test", ""); rec.Code != 400 || strings.Contains(rec.Body.String(), "NOT_A_SITE") {
+		t.Errorf("GET: %d %s", rec.Code, rec.Body)
+	}
+	if rec := call(mux, "POST", "/api/env/save", `{"site":"api.test","raw":"A=1"}`); rec.Code != 400 {
+		t.Errorf("POST: %d %s", rec.Code, rec.Body)
+	}
+	if b, _ := os.ReadFile(filepath.Join(cwd, ".env")); string(b) != "NOT_A_SITE=1\n" {
+		t.Errorf("working directory .env changed: %q", b)
+	}
+}
+
 func TestEnvViewEndpoint(t *testing.T) {
 	_, mux, _ := envSite(t, "APP_KEY=base64:z\nA=1\n")
 	rec := call(mux, "GET", "/api/env?site=acme.test", "")
