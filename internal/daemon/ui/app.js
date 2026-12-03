@@ -913,6 +913,11 @@ function sdAttention(s, qrows) {
     el("span", {}, text), el("a", { href: siteHash(s.host, "workers") }, "Workers →"));
 }
 
+// On narrow windows the rail is a sticky top bar whose height changes as it
+// wraps; the site page's sticky tabs sit just under it (--rail-h).
+new ResizeObserver(([e]) => document.documentElement.style.setProperty("--rail-h", `${Math.ceil(e.borderBoxSize[0].blockSize)}px`))
+  .observe(document.querySelector(".rail"));
+
 // The curves from the dot on the site card to each service card.
 const wireObs = new ResizeObserver(() => drawWires());
 function drawWires() {
