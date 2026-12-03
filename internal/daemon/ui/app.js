@@ -983,7 +983,9 @@ async function setupReverbEnv(host) {
     alertNote(changed.length
       ? `Set up ${host}'s .env for Reverb: ${changed.length > 3 ? `${changed.length} lines` : changed.join(", ")} changed.${r.backup ? ` Previous .env saved to ${r.backup}.` : ""} Restart Vite (npm run dev) or rebuild so the browser picks up the new values.`
       : `${host}'s .env was already set up for laman.`, "note info");
-    if (envState[host]) envLoad(host, true); // the Environment section's fingerprint is stale now
+    // The Environment section's table and Raw text are stale now: read both
+    // again (unsaved Raw edits stay, with the "changed on disk" note).
+    if (envState[host]) envReload(envState[host]);
     if (r.configCached) alertNote(`${host}'s config is cached — run php artisan config:clear so Laravel reads the new .env.`, "note warn");
   });
 }
