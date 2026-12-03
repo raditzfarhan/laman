@@ -30,7 +30,10 @@ func cmdSelfInstall() error {
 		return err
 	}
 	dest := installedExe()
-	os.Remove(dest + ".old") // left by `laman update`; free once that copy exits
+	// Copies moved aside by `laman update` or an earlier install; free
+	// once those have exited.
+	desktop.RemoveOldExes(dest)
+	desktop.RemoveOldExes(desktop.WindowedPath(dest))
 
 	if !samePath(src, dest) {
 		// Windows will not overwrite a running .exe, and the daemon may be
@@ -48,7 +51,7 @@ func cmdSelfInstall() error {
 			desktop.StopTrayAt(desktop.WindowedPath(dest))
 		}
 		if err := copyFile(src, dest); err != nil {
-			return fmt.Errorf("install %s: %w (is a `laman` command still running?)", dest, err)
+			return fmt.Errorf("install %s: %w", dest, err)
 		}
 		if err := desktop.MakeWindowed(dest, desktop.WindowedPath(dest)); err != nil {
 			return fmt.Errorf("install %s: %w", desktop.WindowedName, err)
@@ -110,10 +113,10 @@ func copyFile(src, dest string) error {
 		os.Remove(tmp)
 		return err
 	}
-	// A process that just stopped can keep its .exe locked for a moment
-	// while Windows tears it down, so retry briefly before giving up.
+	// ReplaceExe moves a running copy aside. Retry briefly anyway: a virus
+	// scanner can hold a fresh file for a moment.
 	for i := 0; i < 20; i++ {
-		if err = os.Rename(tmp, dest); err == nil {
+		if err = desktop.ReplaceExe(tmp, dest); err == nil {
 			return nil
 		}
 		time.Sleep(250 * time.Millisecond)

@@ -35,7 +35,7 @@ func MakeWindowed(src, dest string) error {
 	if err := os.WriteFile(tmp, b, 0o755); err != nil {
 		return err
 	}
-	if err := os.Rename(tmp, dest); err != nil {
+	if err := ReplaceExe(tmp, dest); err != nil {
 		os.Remove(tmp)
 		return err
 	}
