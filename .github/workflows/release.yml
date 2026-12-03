@@ -2,7 +2,9 @@ name: Release
 
 # Push a tag like v0.2.0 to publish laman 0.2.0: tests, builds laman.exe and
 # the setup program, and attaches them with checksums.txt to a GitHub
-# release. `laman update` and the dashboard read that release.
+# release whose notes are CHANGELOG.md's "## [0.2.0]" section (the run stops
+# first thing if that section is missing). `laman update` and the dashboard
+# read that release.
 
 on:
   push:
@@ -16,6 +18,9 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v5
+      - name: Release notes from CHANGELOG.md
+        shell: pwsh
+        run: ./scripts/release-notes.ps1 -Version "${{ github.ref_name }}" -Out "${{ runner.temp }}/notes.md"
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
@@ -32,5 +37,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $v = "${{ github.ref_name }}".TrimStart('v')
-          gh release create "${{ github.ref_name }}" --title "laman $v" --generate-notes `
+          gh release create "${{ github.ref_name }}" --title "laman $v" --notes-file "${{ runner.temp }}/notes.md" `
             dist/laman-setup-$v.exe dist/laman.exe dist/checksums.txt

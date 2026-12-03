@@ -39,7 +39,7 @@ The setup program isn't code-signed yet, so Windows SmartScreen may say it "prot
 - **Updates:** the dashboard says when a new release is out (**Update now** on Home), or run `laman update`. laman checks GitHub once a day; set `"noUpdateCheck": true` in `config.json` to stop that. Click the version at the bottom of the dashboard's sidebar to check now.
 - **Uninstall:** Settings → Apps → laman. It stops laman, takes it and its Node off your PATH and out of sign-in, and removes its certificate authority from Windows. It then asks whether to delete your databases and installed PHP versions too (default: keep them). `*.test` lines stay in the hosts file.
 - **Without the setup program:** download `laman.exe` from the release and run `.\laman.exe setup`.
-- **From source:** Go 1.27+, then `go build -o laman.exe .` and `.\laman.exe setup`. Release builds: `.\scripts\build.ps1 -Version 1.2.3` (needs [Inno Setup 6](https://jrsoftware.org/isinfo.php) for the setup program). Pushing a `v1.2.3` tag builds and publishes the release on GitHub.
+- **From source:** Go 1.27+, then `go build -o laman.exe .` and `.\laman.exe setup`. Release builds: `.\scripts\build.ps1 -Version 1.2.3` (needs [Inno Setup 6](https://jrsoftware.org/isinfo.php) for the setup program). Pushing a `v1.2.3` tag builds and publishes the release on GitHub, with the `## [1.2.3]` section of [CHANGELOG.md](CHANGELOG.md) as its notes.
 
 ## Quick start
 
