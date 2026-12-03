@@ -2861,6 +2861,9 @@ function showView() {
     if (detail?.site.host !== siteHost()) { detail = null; detailErr = ""; }
     loadDetail();
   }
+  // render() leaves a focused dropdown alone so a poll doesn't close it;
+  // moving to another page must redraw anyway.
+  if (document.activeElement?.tagName === "SELECT") document.activeElement.blur();
   render();
 }
 window.addEventListener("hashchange", showView);
