@@ -110,6 +110,7 @@ laman new ui vite                      # Vite; --template vue|svelte-ts|... (def
 laman new shop --db postgres           # mariadb, postgres or sqlite
 laman new shop --php 8.4               # pin the new site to another installed PHP
 laman new api --in C:\laragon\www      # another of your project folders
+laman new shop --no-hosts           # skip the admin prompt; run laman hosts later
 ```
 
 In the dashboard, **New project** beside the site list does the same, with the address shown as you type.

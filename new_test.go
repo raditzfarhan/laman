@@ -2,8 +2,10 @@ package main
 
 import (
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -214,5 +216,116 @@ func TestNewGoFailedCLIRemovesFolder(t *testing.T) {
 	}
 	if len(*calls) != 0 {
 		t.Errorf("calls after a failed CLI: %v", *calls)
+	}
+}
+
+// newHostsSetup fakes a PHP install, a running daemon, a missing host and a
+// hosts sync, so cmdNew never touches the real hosts file or a daemon.
+func newHostsSetup(t *testing.T, syncErr error) (synced *[][]string, sites string) {
+	t.Helper()
+	goRustFakes(t)
+	_, sites = goRustConfig(t)
+	if err := os.MkdirAll(filepath.Join(config.BinDir("php"), "8.4.0"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	oldRun, oldMiss, oldSync := daemonRunningFn, hostsMissingFn, syncHostsFn
+	t.Cleanup(func() { daemonRunningFn, hostsMissingFn, syncHostsFn = oldRun, oldMiss, oldSync })
+	daemonRunningFn = func() bool { return true }
+	hostsMissingFn = func(names []string) []string { return names }
+	var got [][]string
+	syncHostsFn = func(names []string, out io.Writer) error {
+		got = append(got, names)
+		return syncErr
+	}
+	return &got, sites
+}
+
+// captureStdout returns what f writes to os.Stdout.
+func captureStdout(t *testing.T, f func()) string {
+	t.Helper()
+	old := os.Stdout
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	os.Stdout = w
+	done := make(chan string)
+	go func() {
+		b, _ := io.ReadAll(r)
+		done <- string(b)
+	}()
+	defer func() { os.Stdout = old }()
+	f()
+	w.Close()
+	return <-done
+}
+
+func TestNewAddsHosts(t *testing.T) {
+	synced, _ := newHostsSetup(t, nil)
+	var err error
+	out := captureStdout(t, func() { err = cmdNew([]string{"demo", "php"}) })
+	if err != nil {
+		t.Fatalf("cmdNew: %v\n%s", err, out)
+	}
+	if len(*synced) != 1 || !slices.Contains((*synced)[0], "demo.test") {
+		t.Errorf("sync calls = %v", *synced)
+	}
+	if strings.Contains(out, "If the address does not open yet") {
+		t.Errorf("old hint still printed:\n%s", out)
+	}
+}
+
+func TestNewNoHostsSkips(t *testing.T) {
+	synced, _ := newHostsSetup(t, nil)
+	var err error
+	out := captureStdout(t, func() { err = cmdNew([]string{"demo", "php", "--no-hosts"}) })
+	if err != nil {
+		t.Fatalf("cmdNew: %v\n%s", err, out)
+	}
+	if len(*synced) != 0 {
+		t.Errorf("sync called with --no-hosts: %v", *synced)
+	}
+	if !strings.Contains(out, "laman hosts") {
+		t.Errorf("no hint about laman hosts:\n%s", out)
+	}
+}
+
+func TestNewHostsNothingMissingSkips(t *testing.T) {
+	synced, _ := newHostsSetup(t, nil)
+	hostsMissingFn = func([]string) []string { return nil }
+	out := captureStdout(t, func() { cmdNew([]string{"demo", "php"}) })
+	if len(*synced) != 0 {
+		t.Errorf("sync called though nothing is missing:\n%s", out)
+	}
+}
+
+func TestNewHostsDeclinedKeepsProject(t *testing.T) {
+	synced, sites := newHostsSetup(t, errors.New("elevation was cancelled or failed"))
+	var err error
+	out := captureStdout(t, func() { err = cmdNew([]string{"demo", "php"}) })
+	if err != nil {
+		t.Fatalf("cmdNew: %v", err)
+	}
+	if len(*synced) != 1 {
+		t.Errorf("sync calls = %v", *synced)
+	}
+	if _, statErr := os.Stat(filepath.Join(sites, "demo")); statErr != nil {
+		t.Errorf("project folder missing: %v", statErr)
+	}
+	if want := "The hosts file was not updated, so https://demo.test will not open yet."; !strings.Contains(out, want) {
+		t.Errorf("output lacks %q:\n%s", want, out)
+	}
+}
+
+func TestParseNewNoHosts(t *testing.T) {
+	o, err := parseNew([]string{"shop", "--no-hosts"})
+	if err != nil || !o.noHosts {
+		t.Errorf("parseNew(--no-hosts) = %+v, %v", o, err)
+	}
+	if _, err := parseNew([]string{"shop", "--no-hosts=x"}); err == nil {
+		t.Error("--no-hosts=x was accepted")
+	}
+	if !strings.Contains(newUsage, "[--no-hosts]") {
+		t.Error("newUsage lacks --no-hosts")
 	}
 }

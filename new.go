@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -63,9 +64,10 @@ func (s *starter) laravelish() bool { return s.pkg != "" || s.lang != "" }
 type newOpts struct {
 	name, starter, db, php, in, template string
 	lang                                 string // "go" or "rust" from --go or --rust
+	noHosts                              bool   // --no-hosts: leave the hosts file alone
 }
 
-const newUsage = `usage: laman new <name> [starter] [--go|--rust] [--db mariadb|postgres|sqlite] [--php 8.4] [--in <project folder>] [--template react-ts]
+const newUsage = `usage: laman new <name> [starter] [--go|--rust] [--db mariadb|postgres|sqlite] [--php 8.4] [--in <project folder>] [--template react-ts] [--no-hosts]
 starters: laravel (default), laravel-react, laravel-vue, laravel-livewire, laravel-go, laravel-rust, wordpress, php, vite
 --go and --rust pick laravel-go and laravel-rust, which use PostgreSQL`
 
@@ -85,6 +87,11 @@ func parseNew(args []string) (*newOpts, error) {
 				return nil, errors.New("pick --go or --rust, not both")
 			}
 			o.lang = lang
+		case "--no-hosts":
+			if hasVal {
+				return nil, fmt.Errorf("%s does not take a value\n%s", key, newUsage)
+			}
+			o.noHosts = true
 		case "--db", "--php", "--in", "--template":
 			if !hasVal {
 				if i+1 >= len(args) {
@@ -352,9 +359,25 @@ func cmdNew(args []string) error {
 		}
 	}
 	notifyDaemon()
-	if st.lang != "" && client.Running() {
+	running := daemonRunningFn()
+	if st.lang != "" && running {
 		if _, err := client.Do("POST", "/api/dev/start", map[string]string{"site": host}); err != nil {
 			notes = append(notes, fmt.Sprintf("could not start the dev server (%v); run `laman dev start` in the project", err))
+		}
+	}
+
+	// The new host goes into the hosts file now, while the admin prompt is
+	// expected. Without a running laman nothing is touched: the daemon adds
+	// the entry on start only when it is elevated.
+	hostsHint := false
+	if running {
+		allNames := sites.Hosts(discover(cfg))
+		if slices.Contains(hostsMissingFn(allNames), host) {
+			if o.noHosts {
+				hostsHint = true
+			} else if err := syncHostsFn(allNames, out); err != nil {
+				notes = append(notes, fmt.Sprintf("The hosts file was not updated, so %s will not open yet. Run `laman hosts` (asks for admin).", url))
+			}
 		}
 	}
 
@@ -362,9 +385,9 @@ func cmdNew(args []string) error {
 	for _, n := range notes {
 		fmt.Fprintln(out, "Note: "+n)
 	}
-	if !client.Running() {
+	if !running {
 		fmt.Fprintln(out, "Start laman (`laman start`) to open it.")
-	} else if !hosts.InSync(sites.Hosts(discover(cfg))) {
+	} else if hostsHint {
 		fmt.Fprintln(out, "If the address does not open yet, run `laman hosts` once (asks for admin).")
 	}
 	if st.name == "wordpress" {
@@ -418,6 +441,10 @@ var (
 	migrateFn     = migrateGoRust
 	laravelCLINew = runLaravelCLINew
 	goRustPrereqs = goRustTools
+
+	daemonRunningFn = client.Running
+	hostsMissingFn  = hosts.Missing
+	syncHostsFn     = addHosts
 )
 
 func serverTitle(kind string) string { return serviceNames[kind] }

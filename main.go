@@ -1055,21 +1055,30 @@ func cmdHosts(args []string) error {
 	if err != nil {
 		return err
 	}
-	names := sites.Hosts(discover(cfg))
+	return syncHosts(sites.Hosts(discover(cfg)), os.Stdout, elevated)
+}
+
+// addHosts writes names to the hosts file, asking Windows for admin rights
+// when the file is not writable.
+func addHosts(names []string, out io.Writer) error {
+	return syncHosts(names, out, false)
+}
+
+func syncHosts(names []string, out io.Writer, elevated bool) error {
 	changed, err := hosts.Sync(names)
 	if err == nil {
 		if changed {
-			fmt.Printf("Hosts file updated with %d site(s)\n", len(names))
+			fmt.Fprintf(out, "Hosts file updated with %d site(s)\n", len(names))
 			notifyDaemon()
 		} else {
-			fmt.Println("Hosts file is already up to date")
+			fmt.Fprintln(out, "Hosts file is already up to date")
 		}
 		return nil
 	}
 	if !errors.Is(err, os.ErrPermission) || elevated {
 		return err
 	}
-	fmt.Println("Asking Windows for admin rights to edit the hosts file...")
+	fmt.Fprintln(out, "Asking Windows for admin rights to edit the hosts file...")
 	exe, err := os.Executable()
 	if err != nil {
 		return err
@@ -1077,13 +1086,13 @@ func cmdHosts(args []string) error {
 	ps := fmt.Sprintf("Start-Process -FilePath '%s' -ArgumentList 'hosts','--elevated','\"--home=%s\"' -Verb RunAs -Wait -WindowStyle Hidden",
 		psQuote(exe), psQuote(config.Home()))
 	run := exec.Command("powershell", "-NoProfile", "-NonInteractive", "-Command", ps)
-	if out, err := run.CombinedOutput(); err != nil {
-		return fmt.Errorf("elevation was cancelled or failed: %s", strings.TrimSpace(string(out)))
+	if msg, err := run.CombinedOutput(); err != nil {
+		return fmt.Errorf("elevation was cancelled or failed: %s", strings.TrimSpace(string(msg)))
 	}
 	if !hosts.InSync(names) {
 		return errors.New("the hosts file is still out of date (was the admin prompt declined?)")
 	}
-	fmt.Printf("Hosts file updated with %d site(s)\n", len(names))
+	fmt.Fprintf(out, "Hosts file updated with %d site(s)\n", len(names))
 	notifyDaemon()
 	return nil
 }
