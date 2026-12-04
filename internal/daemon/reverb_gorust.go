@@ -19,8 +19,11 @@ import (
 // and no artisan. The queue worker stays PHP-only.
 
 // rustHasReverb reports whether a Rust app was built with Reverb support.
-// Always true until the Cargo feature check replaces it.
-var rustHasReverb = func(dir string) bool { return true }
+// It reads the project's Cargo.toml.
+var rustHasReverb = func(dir string) bool {
+	b, err := os.ReadFile(filepath.Join(dir, "Cargo.toml"))
+	return err == nil && hasCargoFeature(string(b), "laravel-rust", "reverb")
+}
 
 // laravelApp: a project laman can run workers for: it has artisan, or is a
 // Laravel Go or Rust app.

@@ -1525,6 +1525,7 @@ func (d *daemon) workerRoutes(mux *http.ServeMux) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		io.WriteString(w, d.workerLog(kind, r.URL.Query().Get("site")))
 	})
+	d.cargoFeatureRoutes(mux)
 	mux.HandleFunc("POST /api/reverb/env", func(w http.ResponseWriter, r *http.Request) {
 		var req struct{ Site string }
 		if err := readJSON(r, &req); err != nil || req.Site == "" {
