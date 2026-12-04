@@ -327,11 +327,11 @@ laman new shop --rust           # a Laravel for Rust project, on PostgreSQL
 laman laravel <args>            # run the Laravel CLI with laman's Node, Go and Rust on PATH
 ```
 
-- **Go:** `laman install go` installs the newest stable Go, checked against the SHA-256 go.dev lists. It is not put on your PATH; laman's own commands find it.
+- **Go:** `laman install go` installs the newest stable Go, checked against the SHA-256 go.dev lists. It goes behind a stable folder, `~/.laman/go`, which is added to your user PATH, so plain `go` works in new terminals. laman warns if another Go comes first on PATH. Laravel for Go needs Go 1.27 or newer.
 - **Rust:** `laman install rust` installs Rust with rustup. Rust on Windows also needs Microsoft's C++ Build Tools (the linker). If they are missing, laman asks before installing them. The download is 3 to 6 GB, and Microsoft's installer shows one admin prompt. Answer `N` to skip it, or pass `--yes` to skip the question.
 - **Laravel CLI:** `laman install laravel` installs the newest release. Run it again to update. laman never updates it by itself.
 - **New projects:** `laman new shop --go` or `--rust` makes the project, creates a PostgreSQL database named after it and points `.env` at it. These apps use PostgreSQL only. The dashboard's **New project** has Laravel for Go and Laravel for Rust too.
-- **The dev server is required:** these apps are not served from their folder. Start the dev server (`laman dev start shop`, or **Start** on Home) to get `https://shop.test`. laman sets `SERVER_PORT` and `SERVER_HOST` for it. Go apps run under `air`, so edits to your code show up after a moment. Rust apps run with `cargo run`, so restart them after a change. `laman dev stop shop` ends the whole process tree.
+- **The dev server is required:** these apps are not served from their folder. Start the dev server (`laman dev start shop`, or **Start** on Home) to get `https://shop.test`. laman sets `SERVER_PORT` and `SERVER_HOST` for it. Go apps run under `air`, which rebuilds about 6 seconds after you save. Rust apps from the starter run `cargo run` under nodemon, so a save rebuilds and restarts the app (Rust builds are slower). An app without the starter's `dev` script runs plain `air` or `cargo run`. `laman dev stop shop` ends the whole process tree.
 - **Reverb:** it runs as a worker, like for PHP sites: `laman reverb on` and `laman reverb env`, or the switches on the site's page. For Go it runs `go run . reverb:start`, for Rust `cargo run --quiet -- reverb:start`. Rust apps need the cargo feature `reverb`. If it is missing, the dashboard offers to add it to `Cargo.toml`, with a backup of the file first.
 - **Mail:** stays on `log` for these apps. Neither framework has an SMTP mailer, so there is no Mailpit for them.
 
@@ -469,7 +469,7 @@ The icon, tray mark and dashboard colours come from `../logo/kit` (see its `USAG
 | `laman install node [22]` / `laman use node 22` | Install Node.js (newest LTS by default) and set the default behind plain `node`/`npm`/`npx` |
 | `laman node\|npm\|npx [args]` | Run with the project's Node: `.nvmrc` / `.node-version`, else `engines.node`, else the default |
 | `laman install bun` / `laman bun\|bunx [args]` | Install bun for projects that use it, and run it |
-| `laman install go [1.26]` / `laman install rust [--yes]` | Install Go or Rust, for Laravel for Go and Laravel for Rust (see [Laravel for Go and Laravel for Rust](#laravel-for-go-and-laravel-for-rust)) |
+| `laman install go [1.27]` / `laman install rust [--yes]` | Install Go or Rust, for Laravel for Go and Laravel for Rust (see [Laravel for Go and Laravel for Rust](#laravel-for-go-and-laravel-for-rust)) |
 | `laman install laravel` / `laman laravel [args]` | Install the Laravel CLI (rerun to update) and run it |
 | `laman start` / `stop` / `restart` / `status` | Control the background daemon |
 | `laman sites` | List sites, URLs and document roots |

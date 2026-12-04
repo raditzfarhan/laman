@@ -68,7 +68,7 @@ Usage:
   laman use node <22>             set the default Node (plain node/npm/npx in new terminals)
   laman node|npm|npx [args]       run with the project's Node (.nvmrc, else package.json engines, else the default)
   laman install bun               install bun, for projects that use it
-  laman install go [1.26]         install Go (newest stable when omitted)
+  laman install go [1.27]         install Go (newest stable when omitted)
   laman install rust [--yes]      install Rust (rustup) and check the C++ Build Tools it needs
   laman bun|bunx [args]           run laman's bun with the project's Node on PATH
   laman install laravel           install the Laravel CLI (newest release)
