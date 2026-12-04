@@ -599,7 +599,7 @@ func (c *Config) SetEnabled(kind string, on bool) {
 func NodeLink() string { return filepath.Join(Home(), "node") }
 
 // GoLink is the stable junction to the newest installed Go; its bin folder is
-// the one PATH entry laman keeps for Go. (BinDir("go") is Homein\go, so the
+// the one PATH entry laman keeps for Go. (BinDir("go") is Home\bin\go, so the
 // names do not collide.)
 func GoLink() string { return filepath.Join(Home(), "go") }
 
