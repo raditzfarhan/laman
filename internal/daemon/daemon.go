@@ -603,7 +603,7 @@ func (d *daemon) refresh() error {
 		}
 		n := caddyconf.NoticeInput{Site: s, Dashboard: dash, Theme: d.cfg.Theme}
 		switch s.Kind {
-		case sites.KindNode:
+		case sites.KindNode, sites.KindGo, sites.KindRust:
 			dev := d.devState(s.Host)
 			n.State, n.Port, n.Output = dev.State, dev.Port, dev.Error
 		case sites.KindGroup:

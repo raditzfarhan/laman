@@ -270,3 +270,20 @@ func TestReverbRoute(t *testing.T) {
 		t.Errorf("adapted routes: reverb upstream missing or after fastcgi (r=%d f=%d)", r, f)
 	}
 }
+
+func TestNoticeGoStarting(t *testing.T) {
+	site := sites.Site{Name: "gosite", Host: "gosite.test", Kind: sites.KindGo, Framework: "Laravel Go", DevCmd: "go run .", Path: `C:\Sites\gosite`}
+	out := Notice(NoticeInput{Site: site, State: "starting", Dashboard: "http://127.0.0.1:8080/"})
+	for _, want := range []string{"Laravel Go app", "Building"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q", want)
+		}
+	}
+	if strings.Contains(out, "several minutes") {
+		t.Error("Go notice should not carry the Rust sentence")
+	}
+	site.Kind, site.Framework = sites.KindRust, "Laravel Rust"
+	if out := Notice(NoticeInput{Site: site, State: "starting"}); !strings.Contains(out, "several minutes") {
+		t.Error("Rust notice lacks the several-minutes sentence")
+	}
+}

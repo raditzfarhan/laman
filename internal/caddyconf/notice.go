@@ -34,12 +34,21 @@ func Notice(in NoticeInput) string {
 	var tag, title, body string
 	watch := false
 	switch s.Kind {
-	case sites.KindNode:
+	case sites.KindNode, sites.KindGo, sites.KindRust:
 		tag, watch = s.Framework+" app", true
 		cmd := `<code>` + e(s.DevCmd) + `</code>`
 		switch in.State {
 		case "starting":
 			title = "Starting the dev server…"
+			if s.Kind == sites.KindGo || s.Kind == sites.KindRust {
+				title = "Building and starting the app…"
+				note := ""
+				if s.Kind == sites.KindRust {
+					note = " The first build of a Rust app can take several minutes."
+				}
+				body = `<p>Building and starting the app…` + note + `</p><p>laman is running ` + cmd + ` in <code>` + e(s.Path) + `</code>. This page opens the app as soon as it answers.</p>`
+				break
+			}
 			body = `<p>laman is running ` + cmd + ` in <code>` + e(s.Path) + `</code>. This page opens the app as soon as it answers.</p>`
 		case "crashed":
 			title = "The dev server stopped"

@@ -162,7 +162,7 @@ func Render(in Input) string {
 			case sites.KindProxy:
 				proxy(s, s.Proxy)
 				return
-			case sites.KindNode:
+			case sites.KindNode, sites.KindGo, sites.KindRust:
 				if port, ok := in.DevPorts[s.Host]; ok {
 					// localhost, not 127.0.0.1: Node often listens on ::1 only.
 					proxy(s, fmt.Sprintf("localhost:%d", port))

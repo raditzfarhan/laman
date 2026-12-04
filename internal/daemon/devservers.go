@@ -155,18 +155,17 @@ func (d *daemon) findSite(host string) (sites.Site, bool) {
 	return sites.Site{}, false
 }
 
-// startDev starts a Node site's dev server. Starting one that runs is a no-op.
+// startDev starts a Node, Go or Rust site's dev server. Starting one that runs is a no-op.
 func (d *daemon) startDev(host string) error {
 	site, ok := d.findSite(host)
 	if !ok {
 		return fmt.Errorf("no site %s", host)
 	}
-	if site.Kind != sites.KindNode || site.DevCmd == "" {
-		return fmt.Errorf("%s is not a Node app with a dev server", site.Host)
+	if !sites.DevServerKind(site.Kind) || site.DevCmd == "" {
+		return fmt.Errorf("%s is not an app with a dev server", site.Host)
 	}
-	pm := sites.PackageManager(site.Path)
-	if !exists(filepath.Join(site.Path, "node_modules")) {
-		return fmt.Errorf("%s has no node_modules yet: run `%s install` in %s first", site.Host, pm, site.Path)
+	if site.Kind == sites.KindNode && !exists(filepath.Join(site.Path, "node_modules")) {
+		return fmt.Errorf("%s has no node_modules yet: run `%s install` in %s first", site.Host, sites.PackageManager(site.Path), site.Path)
 	}
 	if strings.HasPrefix(site.DevCmd, "bun ") && !install.HaveBun() {
 		return fmt.Errorf("%s uses bun, which is not installed: run `laman install bun`", site.Host)
@@ -202,7 +201,7 @@ func (d *daemon) startDev(host string) error {
 	line := site.DevCmd + portArgs(site, port)
 	cmd := shellCmd(line)
 	cmd.Dir = site.Path
-	cmd.Env = devEnv(site.Path, port)
+	cmd.Env = devEnv(site, port)
 	out, err := os.OpenFile(devLogPath(site.Name), os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
 	if err != nil {
 		return err
@@ -210,7 +209,7 @@ func (d *daemon) startDev(host string) error {
 	pr, pw := io.Pipe()
 	cmd.Stdout, cmd.Stderr = pw, pw
 	writeLogHeader(out, site.Path, line)
-	if cfg, err := config.Load(); err == nil {
+	if cfg, err := config.Load(); err == nil && site.Kind == sites.KindNode {
 		if v, from := cfg.NodeFor(site.Path); from != "" {
 			fmt.Fprintf(out, "[laman] Node %s (from %s)\n", v, from)
 		} else if msg := config.NodeMismatch(site.Path, v); msg != "" {
@@ -330,7 +329,7 @@ var (
 
 func (d *daemon) readDevOutput(s *devServer, r io.Reader, out *os.File) {
 	defer out.Close()
-	seenURL := false
+	seenURL := !followsPrintedURL(s.site.Kind)
 	scanOutput(r, out, func(line string) {
 		s.addLine(line)
 		if !seenURL {
@@ -348,11 +347,26 @@ func (d *daemon) readDevOutput(s *devServer, r io.Reader, out *os.File) {
 	})
 }
 
+// devReadyWait is how long a starting server may take to answer: a first
+// Rust build compiles every dependency.
+func devReadyWait(kind string) time.Duration {
+	if kind == sites.KindRust {
+		return 20 * time.Minute
+	}
+	return 5 * time.Minute
+}
+
+// followsPrintedURL: Node dev servers may pick their own port and print it;
+// Go and Rust apps listen on the SERVER_PORT they are given.
+func followsPrintedURL(kind string) bool {
+	return kind != sites.KindGo && kind != sites.KindRust
+}
+
 // waitDevReady marks the server running once its port answers, which is
-// when its .test name starts forwarding there. It gives up after 5 minutes
-// (first runs of big apps can be slow); the server keeps running.
+// when its .test name starts forwarding there. It gives up after
+// devReadyWait (first runs of big apps can be slow); the server keeps running.
 func (d *daemon) waitDevReady(s *devServer) {
-	deadline := time.Now().Add(5 * time.Minute)
+	deadline := time.Now().Add(devReadyWait(s.site.Kind))
 	for time.Now().Before(deadline) {
 		time.Sleep(400 * time.Millisecond)
 		s.mu.Lock()
@@ -404,6 +418,9 @@ func freeDevPort(used map[int]bool) int {
 // a flag (Vite ignores $PORT). Scripts that chain several commands get no
 // flag; they read $PORT or print their own address, which laman follows.
 func portArgs(site sites.Site, port int) string {
+	if !followsPrintedURL(site.Kind) {
+		return "" // Go and Rust apps read SERVER_PORT
+	}
 	flag := fmt.Sprintf(" --port %d", port)
 	if strings.HasPrefix(site.DevCmd, `node_modules\.bin\quasar`) {
 		return flag
@@ -445,8 +462,11 @@ func scriptText(dir, name string) string {
 
 // devEnv: the daemon's environment with laman's Node first on PATH (the
 // project's .nvmrc version when installed, else the default), the port in
-// $PORT, and no browser windows or colour codes.
-func devEnv(dir string, port int) []string {
+// $PORT, and no browser windows or colour codes. Go and Rust sites also get
+// SERVER_PORT and SERVER_HOST, and their toolchain's bin folder on PATH.
+// Port 0 (workers, installs) leaves the port settings out.
+func devEnv(site sites.Site, port int) []string {
+	dir := site.Path
 	var path string
 	var env []string
 	for _, kv := range os.Environ() {
@@ -454,7 +474,7 @@ func devEnv(dir string, port int) []string {
 		switch strings.ToUpper(k) {
 		case "PATH":
 			path = v
-		case "PORT", "BROWSER", "FORCE_COLOR", "NO_COLOR":
+		case "PORT", "SERVER_PORT", "SERVER_HOST", "BROWSER", "FORCE_COLOR", "NO_COLOR":
 		default:
 			env = append(env, kv)
 		}
@@ -472,7 +492,24 @@ func devEnv(dir string, port int) []string {
 	if bun := install.BunDir(); bun != "" {
 		path = bun + ";" + path
 	}
-	return append(env, "PATH="+path, "PORT="+strconv.Itoa(port), "BROWSER=none", "FORCE_COLOR=0", "NO_COLOR=1")
+	switch site.Kind {
+	case sites.KindGo:
+		if bin := install.GoBin(); bin != "" {
+			path = bin + ";" + path
+		}
+	case sites.KindRust:
+		if bin := install.CargoBin(); bin != "" {
+			path = bin + ";" + path
+		}
+	}
+	env = append(env, "PATH="+path, "BROWSER=none", "FORCE_COLOR=0", "NO_COLOR=1")
+	if port > 0 {
+		env = append(env, "PORT="+strconv.Itoa(port))
+		if !followsPrintedURL(site.Kind) {
+			env = append(env, "SERVER_PORT="+strconv.Itoa(port), "SERVER_HOST=127.0.0.1")
+		}
+	}
+	return env
 }
 
 func devLogPath(name string) string { return filepath.Join(config.LogDir(), "dev-"+name+".log") }
@@ -484,7 +521,7 @@ func (d *daemon) startAutoDev() {
 	d.mu.Lock()
 	var hosts []string
 	for _, s := range d.sites {
-		if s.Kind == sites.KindNode && d.cfg.DevAuto[s.Name] {
+		if sites.DevServerKind(s.Kind) && d.cfg.DevAuto[s.Name] {
 			hosts = append(hosts, s.Host)
 		}
 	}
@@ -535,8 +572,8 @@ func (d *daemon) devRoutes(mux *http.ServeMux) {
 			return
 		}
 		s, ok := d.findSite(req.Site)
-		if !ok || s.Kind != sites.KindNode {
-			fail(w, http.StatusBadRequest, "%s is not a Node app", req.Site)
+		if !ok || !sites.DevServerKind(s.Kind) {
+			fail(w, http.StatusBadRequest, "%s is not an app with a dev server", req.Site)
 			return
 		}
 		d.updateConfig(w, func(c *config.Config) error {

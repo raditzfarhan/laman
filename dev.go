@@ -105,8 +105,8 @@ func nodeSite(cfg *config.Config, args []string) (sites.Site, error) {
 	if err != nil {
 		return s, err
 	}
-	if s.Kind != sites.KindNode {
-		return s, fmt.Errorf("%s is not a Node app with a dev script (laman sees it as %s)", s.Host, s.Kind)
+	if !sites.DevServerKind(s.Kind) {
+		return s, fmt.Errorf("%s is not an app with a dev server (laman sees it as %s)", s.Host, s.Kind)
 	}
 	return s, nil
 }
@@ -149,12 +149,12 @@ func listDev(st daemon.Status) error {
 	}
 	var list []sites.Site
 	for _, s := range st.Sites {
-		if s.Kind == sites.KindNode {
+		if sites.DevServerKind(s.Kind) {
 			list = append(list, s)
 		}
 	}
 	if len(list) == 0 {
-		fmt.Println("No Node apps found. A project folder with a package.json dev script shows up here.")
+		fmt.Println("No apps with a dev server found. A Node project with a package.json dev script, or a Laravel Go or Rust app, shows up here.")
 		return nil
 	}
 	sort.Slice(list, func(i, j int) bool { return list[i].Name < list[j].Name })

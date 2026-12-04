@@ -244,7 +244,7 @@ func installCmd(s sites.Site, kind string) (cmd *exec.Cmd, title string, err err
 			return nil, "", errors.New("bun is not installed; run laman install bun")
 		}
 		cmd = shellCmd(pm + " install")
-		cmd.Env = devEnv(s.Path, 0)
+		cmd.Env = devEnv(s, 0)
 		title = "Installing node_modules for " + s.Host
 	default:
 		return nil, "", errors.New("unknown package kind " + kind)

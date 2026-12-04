@@ -103,7 +103,7 @@ func Landing(in LandingInput) string {
 			for _, s := range g.list {
 				tag := ""
 				switch s.Kind {
-				case sites.KindNode:
+				case sites.KindNode, sites.KindGo, sites.KindRust:
 					tag = s.Framework
 				case sites.KindProxy:
 					tag = "proxy"

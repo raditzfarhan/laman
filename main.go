@@ -827,7 +827,7 @@ func printSites(w io.Writer, list []sites.Site, url func(host string) string) {
 		}
 		root := s.Root
 		switch s.Kind {
-		case sites.KindNode:
+		case sites.KindNode, sites.KindGo, sites.KindRust:
 			php, root = s.Framework, s.Path+"  ("+s.DevCmd+", `laman dev start "+s.Name+"`)"
 		case sites.KindProxy:
 			php, root = "proxy", "-> "+s.Proxy
