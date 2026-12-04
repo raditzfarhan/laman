@@ -82,7 +82,7 @@ func RustVersion() string {
 	} else {
 		return ""
 	}
-	out, err := exec.Command(exe, "--version").Output()
+	out, err := hiddenCmd(exe, "--version").Output()
 	if err != nil {
 		return ""
 	}

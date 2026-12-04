@@ -22,6 +22,14 @@ func runStreaming(exe string, args ...string) error {
 	return cmd.Run()
 }
 
+// hiddenCmd is exec.Command that opens no console window: the daemon has no
+// console, so a console program would otherwise flash one.
+func hiddenCmd(exe string, args ...string) *exec.Cmd {
+	cmd := exec.Command(exe, args...)
+	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: windows.CREATE_NO_WINDOW}
+	return cmd
+}
+
 func vswhereExe() string {
 	pf := os.Getenv("ProgramFiles(x86)")
 	if pf == "" {

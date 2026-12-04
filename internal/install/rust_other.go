@@ -14,6 +14,9 @@ func runStreaming(exe string, args ...string) error {
 	return cmd.Run()
 }
 
+// hiddenCmd is exec.Command; only Windows needs to hide a console.
+func hiddenCmd(exe string, args ...string) *exec.Cmd { return exec.Command(exe, args...) }
+
 // HaveBuildTools is always false off Windows: the C++ Build Tools are a
 // Windows-only requirement.
 func HaveBuildTools() bool { return false }

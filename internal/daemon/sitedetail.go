@@ -7,6 +7,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
+	"time"
 
 	"laman/internal/caddyconf"
 	"laman/internal/config"
@@ -53,6 +55,49 @@ var (
 	haveBuildTools = install.HaveBuildTools
 )
 
+// toolchainTTL is how long a probe result is reused: the site page polls
+// every few seconds and each probe starts a process.
+const toolchainTTL = 30 * time.Second
+
+// toolNow is the clock for the probe cache; tests swap it.
+var toolNow = time.Now
+
+// probeCache keeps one probe's result for toolchainTTL.
+type probeCache[T any] struct {
+	mu   sync.Mutex
+	at   time.Time
+	have bool
+	val  T
+}
+
+func (c *probeCache[T]) get(probe func() T) T {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if now := toolNow(); !c.have || now.Sub(c.at) >= toolchainTTL {
+		c.val, c.at, c.have = probe(), now, true
+	}
+	return c.val
+}
+
+func (c *probeCache[T]) drop() {
+	c.mu.Lock()
+	c.have = false
+	c.mu.Unlock()
+}
+
+var (
+	goProbe    probeCache[string]
+	rustProbe  probeCache[string]
+	buildProbe probeCache[bool]
+)
+
+// dropToolchainCache forgets the cached probes, e.g. after an install.
+func dropToolchainCache() {
+	goProbe.drop()
+	rustProbe.drop()
+	buildProbe.drop()
+}
+
 func toolchainOf(s sites.Site) *toolchainFact { return toolchainFor(s.Kind, s.Path) }
 
 // toolchainFor is the fact for sites of this kind; dir (may be "") names
@@ -61,7 +106,7 @@ func toolchainFor(kind, dir string) *toolchainFact {
 	switch kind {
 	case sites.KindGo:
 		t := &toolchainFact{Name: "Go", Need: minGoVersion}
-		_, t.Version = findGo()
+		t.Version = goProbe.get(func() string { _, v := findGo(); return v })
 		if dir != "" {
 			t.Framework, _ = sites.LaravelGo(dir)
 		}
@@ -71,14 +116,14 @@ func toolchainFor(kind, dir string) *toolchainFact {
 		}
 		return t
 	case sites.KindRust:
-		t := &toolchainFact{Name: "Rust", Need: minRustVersion, Version: rustVersion()}
+		t := &toolchainFact{Name: "Rust", Need: minRustVersion, Version: rustProbe.get(rustVersion)}
 		if dir != "" {
 			t.Framework, _ = sites.LaravelRust(dir)
 		}
 		switch {
 		case t.Version == "" || !install.VersionAtLeast(t.Version, t.Need):
 			t.Missing = "toolchain"
-		case !haveBuildTools():
+		case !buildProbe.get(haveBuildTools):
 			t.Missing = "build-tools"
 		}
 		t.OK = t.Missing == ""

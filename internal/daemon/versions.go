@@ -443,7 +443,7 @@ func (d *daemon) versionRoutes(mux *http.ServeMux) {
 			fail(w, http.StatusBadRequest, "unknown toolchain %q", req.Name)
 			return
 		}
-		if err := d.runJob(title, args, nil); err != nil {
+		if err := d.runJob(title, args, dropToolchainCache); err != nil {
 			fail(w, http.StatusConflict, "%v", err)
 			return
 		}

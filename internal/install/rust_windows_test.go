@@ -16,3 +16,10 @@ func TestNeedsElevation(t *testing.T) {
 		t.Error("other errors should not need elevation")
 	}
 }
+
+func TestHiddenCmdOpensNoConsole(t *testing.T) {
+	cmd := hiddenCmd("go", "version")
+	if cmd.SysProcAttr == nil || cmd.SysProcAttr.CreationFlags&windows.CREATE_NO_WINDOW == 0 || !cmd.SysProcAttr.HideWindow {
+		t.Errorf("SysProcAttr = %+v, want CREATE_NO_WINDOW and HideWindow", cmd.SysProcAttr)
+	}
+}

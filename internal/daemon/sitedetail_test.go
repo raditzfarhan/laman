@@ -198,7 +198,8 @@ func TestLastLineSkipsComposerHint(t *testing.T) {
 
 func TestSiteDetailToolchain(t *testing.T) {
 	oldGo, oldRust, oldBT := findGo, rustVersion, haveBuildTools
-	t.Cleanup(func() { findGo, rustVersion, haveBuildTools = oldGo, oldRust, oldBT })
+	dropToolchainCache()
+	t.Cleanup(func() { findGo, rustVersion, haveBuildTools = oldGo, oldRust, oldBT; dropToolchainCache() })
 	findGo = func() (string, string) { return `C:\go\bin\go.exe`, "1.26.1" }
 	rustVersion = func() string { return "1.100.1" }
 	haveBuildTools = func() bool { return false }
@@ -217,6 +218,7 @@ func TestSiteDetailToolchain(t *testing.T) {
 		t.Errorf("rust toolchain = %+v", r)
 	}
 	haveBuildTools = func() bool { return true }
+	dropToolchainCache()
 	if r = d.siteDetail(d.sites[1]).Toolchain; !r.OK || r.Missing != "" {
 		t.Errorf("rust with build tools = %+v", r)
 	}
@@ -236,7 +238,8 @@ func TestToolchainInstallBadName(t *testing.T) {
 
 func TestToolchainRoutes(t *testing.T) {
 	oldGo, oldRust, oldBT := findGo, rustVersion, haveBuildTools
-	t.Cleanup(func() { findGo, rustVersion, haveBuildTools = oldGo, oldRust, oldBT })
+	dropToolchainCache()
+	t.Cleanup(func() { findGo, rustVersion, haveBuildTools = oldGo, oldRust, oldBT; dropToolchainCache() })
 	findGo = func() (string, string) { return `C:\go\bin\go.exe`, "1.27.3" }
 	rustVersion = func() string { return "1.100.1" }
 	haveBuildTools = func() bool { return false }
@@ -261,5 +264,61 @@ func TestToolchainRoutes(t *testing.T) {
 	d.installJob.mu.Unlock()
 	if rec := call(mux, "POST", "/api/toolchain/install", `{"name":"go"}`); rec.Code != http.StatusConflict {
 		t.Errorf("install while a job runs: status %d, want 409", rec.Code)
+	}
+}
+
+func TestToolchainProbesAreCached(t *testing.T) {
+	oldGo, oldRust, oldBT, oldNow := findGo, rustVersion, haveBuildTools, toolNow
+	dropToolchainCache()
+	t.Cleanup(func() {
+		findGo, rustVersion, haveBuildTools, toolNow = oldGo, oldRust, oldBT, oldNow
+		dropToolchainCache()
+	})
+	now := time.Unix(1000, 0)
+	toolNow = func() time.Time { return now }
+	calls := 0
+	findGo = func() (string, string) { calls++; return "go.exe", "1.27.3" }
+	rustVersion = func() string { calls++; return "1.100.1" }
+	haveBuildTools = func() bool { calls++; return true }
+
+	for i := 0; i < 3; i++ {
+		toolchainFor(sites.KindGo, "")
+		toolchainFor(sites.KindRust, "")
+	}
+	if calls != 3 {
+		t.Fatalf("probes ran %d times for 6 facts, want 3", calls)
+	}
+	now = now.Add(toolchainTTL - time.Second)
+	toolchainFor(sites.KindGo, "")
+	if calls != 3 {
+		t.Errorf("probed again inside the TTL (%d calls)", calls)
+	}
+	now = now.Add(2 * time.Second)
+	toolchainFor(sites.KindGo, "")
+	if calls != 4 {
+		t.Errorf("calls = %d after the TTL, want 4", calls)
+	}
+	dropToolchainCache()
+	toolchainFor(sites.KindRust, "")
+	if calls != 6 {
+		t.Errorf("calls = %d after a drop, want 6", calls)
+	}
+}
+
+func TestToolchainInstallDropsCache(t *testing.T) {
+	oldGo := findGo
+	dropToolchainCache()
+	t.Cleanup(func() { findGo = oldGo; dropToolchainCache() })
+	findGo = func() (string, string) { return "go.exe", "1.26.0" }
+	if g := toolchainFor(sites.KindGo, ""); g.OK {
+		t.Fatalf("go = %+v", g)
+	}
+	findGo = func() (string, string) { return "go.exe", "1.27.3" }
+	if g := toolchainFor(sites.KindGo, ""); g.OK {
+		t.Fatal("expected the cached old version")
+	}
+	dropToolchainCache() // what the install job's after hook does
+	if g := toolchainFor(sites.KindGo, ""); !g.OK {
+		t.Errorf("go = %+v after drop", g)
 	}
 }

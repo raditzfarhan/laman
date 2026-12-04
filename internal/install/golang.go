@@ -115,7 +115,7 @@ func parseGoVersion(out string) string {
 
 // GoVersion runs goExe and returns its version, or "".
 func GoVersion(goExe string) string {
-	out, err := exec.Command(goExe, "version").Output()
+	out, err := hiddenCmd(goExe, "version").Output()
 	if err != nil {
 		return ""
 	}
