@@ -66,7 +66,9 @@ func InstallBuildTools() error {
 	}
 	cmd := exec.Command(exe, buildToolsArgs()...)
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
-	if err := cmd.Run(); err != nil {
+	if err := cmd.Run(); restartRequired(err) {
+		fmt.Println("Restart Windows to finish the Build Tools install.")
+	} else if err != nil {
 		if !needsElevation(err) {
 			return fmt.Errorf("vs_BuildTools.exe: %w", err)
 		}
@@ -80,6 +82,13 @@ func InstallBuildTools() error {
 		return fmt.Errorf("the Build Tools installer finished but the C++ tools were not found")
 	}
 	return nil
+}
+
+// restartRequired reports whether err is the installer's exit code 3010:
+// installed, Windows must restart (laman already runs as administrator).
+func restartRequired(err error) bool {
+	var ee *exec.ExitError
+	return errors.As(err, &ee) && ee.ExitCode() == 3010
 }
 
 // needsElevation reports whether err is Windows saying the program must run
