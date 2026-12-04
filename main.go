@@ -6,6 +6,7 @@ package main
 //go:generate go run winres/gen.go
 
 import (
+	"bufio"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -66,6 +67,7 @@ Usage:
   laman use node <22>             set the default Node (plain node/npm/npx in new terminals)
   laman node|npm|npx [args]       run with the project's Node (.nvmrc, else package.json engines, else the default)
   laman install bun               install bun, for projects that use it
+  laman install rust [--yes]      install Rust (rustup) and check the C++ Build Tools it needs
   laman bun|bunx [args]           run laman's bun with the project's Node on PATH
 
   laman start | stop | restart    run or stop the background services
@@ -335,6 +337,10 @@ func cmdInstall(args []string) error {
 		if _, err = install.Go(want); err == nil {
 			err = ensureGoPath()
 		}
+	case "rust":
+		if _, err = install.Rust(); err == nil {
+			err = ensureBuildTools(args[1:])
+		}
 	case "nginx", "caddy":
 		fmt.Println("Nothing to install: laman has Caddy built in as its web server.")
 	default:
@@ -343,10 +349,44 @@ func cmdInstall(args []string) error {
 	return err
 }
 
+// ensureBuildTools checks for Microsoft's C++ Build Tools and, after a yes
+// (or --yes in args), installs them.
+func ensureBuildTools(args []string) error {
+	if install.HaveBuildTools() {
+		return nil
+	}
+	yes := false
+	for _, a := range args {
+		if a == "--yes" || a == "-y" {
+			yes = true
+		}
+	}
+	if !yes {
+		fmt.Print("Laravel Rust needs Microsoft's C++ Build Tools (the linker Rust uses on Windows). The download is 3–6 GB and Windows will ask for admin rights. Install them now? [y/N] ")
+		line, _ := bufio.NewReader(os.Stdin).ReadString('\n')
+		line = strings.ToLower(strings.TrimSpace(line))
+		yes = line == "y" || line == "yes"
+	}
+	if !yes {
+		fmt.Println(`Install "Desktop development with C++" from https://visualstudio.microsoft.com/visual-cpp-build-tools/`)
+		return nil
+	}
+	return install.InstallBuildTools()
+}
+
 func cmdVersions() {
 	cfg, _ := config.Load()
 	simple, _ := caddy.Version()
 	fmt.Printf("%-8s * %s (built in)\n", "caddy", simple)
+	if v := install.RustVersion(); v != "" {
+		note := ""
+		if !install.HaveBuildTools() {
+			note = " (Build Tools missing)"
+		}
+		fmt.Printf("%-8s * %s%s\n", "rust", v, note)
+	} else {
+		fmt.Printf("%-8s (none)\n", "rust")
+	}
 	for _, kind := range []string{"php", "node", "go", "mariadb", "postgres", "redis", "composer", "mailpit"} {
 		list := config.Installed(kind)
 		if len(list) == 0 {
