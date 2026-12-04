@@ -84,3 +84,47 @@ func Sync(names []string) (changed bool, err error) {
 	}
 	return true, os.WriteFile(p, []byte(next), 0o644)
 }
+
+// MissingIn returns the names (in the order given) that laman's own block in
+// content does not list. Names outside the block, and a legacy perch block,
+// do not count: the next sync rewrites both.
+func MissingIn(content string, names []string) []string {
+	have := map[string]bool{}
+	inBlock := false
+	for _, line := range strings.Split(strings.ReplaceAll(content, "\r\n", "\n"), "\n") {
+		switch strings.TrimSpace(line) {
+		case beginMarker:
+			inBlock = true
+			continue
+		case endMarker:
+			inBlock = false
+			continue
+		case legacyBegin:
+			inBlock = false
+			continue
+		}
+		if !inBlock {
+			continue
+		}
+		if f := strings.Fields(line); len(f) >= 2 && !strings.HasPrefix(f[0], "#") {
+			have[strings.ToLower(f[1])] = true
+		}
+	}
+	missing := []string{}
+	for _, n := range names {
+		if !have[strings.ToLower(n)] {
+			missing = append(missing, n)
+		}
+	}
+	return missing
+}
+
+// Missing reads the hosts file and returns the names laman's block lacks.
+// An unreadable file means every name is missing.
+func Missing(names []string) []string {
+	b, err := os.ReadFile(Path())
+	if err != nil {
+		return append([]string{}, names...)
+	}
+	return MissingIn(string(b), names)
+}

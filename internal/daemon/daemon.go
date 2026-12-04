@@ -51,6 +51,7 @@ type Status struct {
 	Sites        []sites.Site    `json:"sites"`
 	Services     []ServiceStatus `json:"services"`
 	HostsStale   bool            `json:"hostsStale"`
+	MissingHosts []string        `json:"missingHosts"` // site names absent from laman's hosts block; never null
 	Notes        []string        `json:"notes,omitempty"`
 	UserHome     string          `json:"userHome"`
 	SitesDir     string          `json:"sitesDir"`
@@ -111,16 +112,17 @@ type daemon struct {
 	applied  string        // Caddyfile currently loaded into Caddy
 	raw      []sites.Site
 
-	mu         sync.Mutex
-	envLocks   map[string]*sync.Mutex // one per site name; see envLock
-	pools      map[string]*pool       // by PHP version
-	sites      []sites.Site           // with PHP versions filled in
-	defaultPHP string
-	notes      []string // problems worth showing in `laman status`
-	hostsStale bool
-	tls        tlsState
-	certHosts  map[string]bool // sites served over HTTPS with their own certificate
-	webErr     string
+	mu           sync.Mutex
+	envLocks     map[string]*sync.Mutex // one per site name; see envLock
+	pools        map[string]*pool       // by PHP version
+	sites        []sites.Site           // with PHP versions filled in
+	defaultPHP   string
+	notes        []string // problems worth showing in `laman status`
+	hostsStale   bool
+	missingHosts []string
+	tls          tlsState
+	certHosts    map[string]bool // sites served over HTTPS with their own certificate
+	webErr       string
 
 	quit       chan struct{}
 	installJob job
@@ -637,10 +639,12 @@ func (d *daemon) refresh() error {
 	}
 
 	stale := false
+	missing := []string{}
 	names := sites.Hosts(list)
 	if !hosts.InSync(names) {
 		if _, err := hosts.Sync(names); err != nil {
 			stale = true
+			missing = hosts.Missing(names)
 			if !errors.Is(err, os.ErrPermission) {
 				logf("hosts sync: %v", err)
 			}
@@ -651,7 +655,7 @@ func (d *daemon) refresh() error {
 	_, lerr := laragon.Find(laragon.DefaultRoot)
 	d.mu.Lock()
 	d.laragonFound = lerr == nil
-	d.sites, d.hostsStale, d.tls, d.webErr = list, stale, tlsState, ""
+	d.sites, d.hostsStale, d.missingHosts, d.tls, d.webErr = list, stale, missing, tlsState, ""
 	d.certHosts = make(map[string]bool, len(in.Certs))
 	for host := range in.Certs {
 		d.certHosts[host] = true
@@ -751,7 +755,7 @@ func (d *daemon) status() Status {
 		PID:     os.Getpid(), Home: config.Home(), HTTPPort: d.cfg.HTTPPort,
 		PHP: d.defaultPHP, WebServer: "Caddy " + caddyVersion(), UserHome: userHome(), SitesDir: d.cfg.SitesDir, SitesDirs: d.cfg.SitesDirs(), Folders: d.cfg.Folders(), Theme: d.cfg.Theme, Editor: d.editorName(),
 		Dev: []DevStatus{}, DevAuto: d.cfg.DevAuto,
-		Sites: d.sites, HostsStale: d.hostsStale, Notes: append(append([]string{}, d.skipped...), d.notes...),
+		Sites: d.sites, HostsStale: d.hostsStale, MissingHosts: append([]string{}, d.missingHosts...), Notes: append(append([]string{}, d.skipped...), d.notes...),
 		HTTPSTrusted: d.tls.trusted, HTTPSNote: d.tls.note, Shares: d.shareInfo(),
 		Update: d.updates.get(),
 	}

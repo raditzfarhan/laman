@@ -281,3 +281,19 @@ func TestImportPlanNotesInterruptedCopy(t *testing.T) {
 		t.Errorf("the plan removed the record: %v", err)
 	}
 }
+
+func TestStatusMissingHostsNeverNull(t *testing.T) {
+	t.Setenv("LAMAN_HOME", t.TempDir())
+	d := &daemon{cfg: config.Default()}
+	b, err := json.Marshal(d.status())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(b), `"missingHosts":[]`) {
+		t.Errorf("missingHosts not an empty array: %s", b)
+	}
+	d.missingHosts = []string{"shop.test"}
+	if b, _ := json.Marshal(d.status()); !strings.Contains(string(b), `"missingHosts":["shop.test"]`) {
+		t.Errorf("got %s", b)
+	}
+}
