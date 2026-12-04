@@ -499,12 +499,12 @@ func cmdNew(args []string) error {
 		kept := ""
 		if createdDB {
 			if dropped, err := dropEmptyDBFn(cfg, db, dbName(o.name)); err != nil {
-				kept = fmt.Sprintf("\nCould not drop the %s database %s (%v); drop it before trying again.", serverTitle(db), dbName(o.name), err)
+				kept = fmt.Sprintf("; could not drop the %s database %s (%v); drop it before trying again.", serverTitle(db), dbName(o.name), err)
 			} else if !dropped {
-				kept = fmt.Sprintf("\nKept the %s database %s because the installer had already migrated it; drop it before trying again.", serverTitle(db), dbName(o.name))
+				kept = fmt.Sprintf("; kept the %s database %s because the installer had already migrated it; drop it before trying again.", serverTitle(db), dbName(o.name))
 			}
 		}
-		return fmt.Errorf("could not create %s: %v (full output in %s)%s", o.name, firstLine(made), log.Name(), kept)
+		return fmt.Errorf("could not create %s: %v%s (full output in %s)", o.name, firstLine(made), kept, log.Name())
 	}
 
 	// From here on the project exists; a failed step is reported, not undone.
@@ -702,9 +702,11 @@ func createDB(cfg *config.Config, kind, name string) error {
 // only while it has no tables: once the installer has migrated, it stays
 // and dropped is false.
 func dropEmptyDB(cfg *config.Config, kind, name string) (dropped bool, err error) {
-	count, err := dbSQL(cfg, kind, "SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA='"+name+"'")
+	var count string
 	if kind == "postgres" {
 		count, err = dbSQLOn(cfg, kind, name, "SELECT COUNT(*) FROM pg_tables WHERE schemaname='public'")
+	} else {
+		count, err = dbSQL(cfg, kind, "SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA='"+name+"'")
 	}
 	if err != nil {
 		return false, err

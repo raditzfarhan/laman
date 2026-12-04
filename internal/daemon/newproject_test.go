@@ -79,6 +79,10 @@ func TestNewArgsLaravelChoices(t *testing.T) {
 	if !ok || !slices.Equal(got, []string{"new", "shop", "laravel", "--kit", "vue"}) {
 		t.Errorf("vue with livewire class components = %q, %v", got, ok)
 	}
+	got, ok = newArgs(cfg, newReq{Name: "shop", Starter: "laravel", Kit: "react", Auth: "none", Teams: true})
+	if !ok || !slices.Equal(got, []string{"new", "shop", "laravel", "--kit", "react", "--auth", "none"}) {
+		t.Errorf("teams with auth none = %q, %v", got, ok)
+	}
 	bad := []newReq{
 		{Name: "shop", Starter: "laravel", Kit: "angular"},
 		{Name: "shop", Starter: "laravel", Using: "x; rm"},
@@ -86,6 +90,7 @@ func TestNewArgsLaravelChoices(t *testing.T) {
 		{Name: "shop", Starter: "laravel", Boost: "maybe"},
 		{Name: "shop", Starter: "laravel", Auth: "github"},
 		{Name: "shop", Starter: "laravel", Tests: "codeception"},
+		{Name: "shop", Starter: "laravel", Kit: "react", Using: "acme/kit"},
 	}
 	for _, b := range bad {
 		if args, ok := newArgs(cfg, b); ok {
@@ -96,5 +101,9 @@ func TestNewArgsLaravelChoices(t *testing.T) {
 	got, ok = newArgs(cfg, newReq{Name: "shop", Starter: "php", Kit: "react"})
 	if !ok || slices.Contains(got, "--kit") {
 		t.Errorf("php with kit = %q, %v", got, ok)
+	}
+	got, ok = newArgs(cfg, newReq{Name: "shop", Starter: "php", Kit: "angular"})
+	if !ok || slices.Contains(got, "--kit") {
+		t.Errorf("php with invalid kit = %q, %v", got, ok)
 	}
 }

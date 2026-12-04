@@ -50,6 +50,12 @@ func newArgs(cfg *config.Config, q newReq) ([]string, bool) {
 			(q.Using != "" && !newUsing.MatchString(q.Using)) {
 			return nil, false
 		}
+		if q.Kit != "" && q.Using != "" {
+			return nil, false // a starter kit and a custom starter are exclusive
+		}
+		if q.Auth == "none" {
+			q.Teams = false
+		}
 		// laman new refuses --auth and --teams without a kit, and
 		// --livewire-class-components without livewire: drop stale ones.
 		if q.Kit == "" {
@@ -112,7 +118,7 @@ func (d *daemon) newProjectRoutes(mux *http.ServeMux) {
 		}
 		args, ok := newArgs(cfg, req)
 		if !ok {
-			fail(w, http.StatusBadRequest, "use lowercase letters, digits and dashes for the name, and pick a starter")
+			fail(w, http.StatusBadRequest, "use lowercase letters, digits and dashes for the name, pick a starter, and valid Laravel choices")
 			return
 		}
 		if err := d.runJob("Creating "+req.Name, args, func() { d.refresh() }); err != nil {

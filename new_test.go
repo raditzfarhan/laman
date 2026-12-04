@@ -309,7 +309,11 @@ func TestNewNoHostsSkips(t *testing.T) {
 func TestNewHostsNothingMissingSkips(t *testing.T) {
 	synced, _ := newHostsSetup(t, nil)
 	hostsMissingFn = func([]string) []string { return nil }
-	out := captureStdout(t, func() { cmdNew([]string{"demo", "php"}) })
+	var err error
+	out := captureStdout(t, func() { err = cmdNew([]string{"demo", "php"}) })
+	if err != nil {
+		t.Fatalf("cmdNew: %v", err)
+	}
 	if len(*synced) != 0 {
 		t.Errorf("sync called though nothing is missing:\n%s", out)
 	}
@@ -511,7 +515,7 @@ func TestNewLaravelUsesInstaller(t *testing.T) {
 	if !strings.Contains(out, "Running the Laravel installer; Composer and npm take several minutes…") {
 		t.Errorf("no installer line:\n%s", out)
 	}
-	if strings.Contains(out, "Kept the") {
+	if strings.Contains(out, "kept the") {
 		t.Errorf("kept-database line on success:\n%s", out)
 	}
 	env, _ := os.ReadFile(filepath.Join(sites, "shop", ".env"))
@@ -546,7 +550,7 @@ func TestNewLaravelFailedInstallerCleansUp(t *testing.T) {
 	if n != 1 {
 		t.Errorf("dropEmptyDB calls = %d (%v)", n, *calls)
 	}
-	if strings.Contains(err.Error(), "Kept the") {
+	if strings.Contains(err.Error(), "kept the") {
 		t.Errorf("an empty database was dropped but reported kept: %v", err)
 	}
 }
@@ -559,7 +563,7 @@ func TestNewLaravelFailedInstallerKeepsMigratedDB(t *testing.T) {
 	}
 	var err error
 	out := captureStdout(t, func() { err = cmdNew([]string{"shop"}) })
-	want := "Kept the MariaDB database shop because the installer had already migrated it; drop it before trying again."
+	want := "could not create shop: laravel new shop: exit status 1; kept the MariaDB database shop because the installer had already migrated it; drop it before trying again."
 	if err == nil || !strings.Contains(err.Error(), want) {
 		t.Fatalf("err = %v\n%s", err, out)
 	}
