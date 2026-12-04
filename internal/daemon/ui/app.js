@@ -467,12 +467,12 @@ let hostsPop = null;   // host whose popover is open
 let hostsPopFrom = ""; // id of the Open button that opened it
 const hostMissing = (host) => (status.missingHosts || []).includes(host);
 // What the Open buttons draw from, for the sections' redraw checks.
-const hostsPopKey = () => [status.missingHosts, hostsPop, hostsPopFrom, hostsJobOf()];
+const hostsPopKey = () => [status.missingHosts, hostsPop, hostsPopFrom, hostsPop ? hostsJobOf() : null];
 
 function openLink(host, attrs, ...children) {
   const missing = hostMissing(host);
   const id = attrs.id || `open-${host}`;
-  if (!missing && hostsPop !== host) return el("a", { ...attrs, href: siteURL(host), target: "_blank", rel: "noopener" }, ...children);
+  if (!missing && hostsPop !== host) return el("a", { ...attrs, id, href: siteURL(host), target: "_blank", rel: "noopener" }, ...children);
   const shown = hostsPop === host && hostsPopFrom === id;
   const label = attrs["aria-label"];
   return el("span", { class: "openwrap" },
