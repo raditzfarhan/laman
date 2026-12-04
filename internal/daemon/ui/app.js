@@ -2313,6 +2313,11 @@ let newTool = null;      // /api/toolchain: {go, rust} facts, for the Go and Rus
 let newToolErr = false;  // /api/toolchain failed
 let newToolBusy = false; // the install button was clicked on this form
 const newToolFact = () => (GORUST.test($("nstarter").value) && newTool ? newTool[$("nstarter").value.slice(8)] : null);
+// Create is off while a job runs, and for a Go or Rust starter until its toolchain is OK.
+function newCreateState() {
+  const tf = newToolFact();
+  $("ncreate").disabled = !!vers?.job?.running || (GORUST.test($("nstarter").value) && !(tf && tf.ok));
+}
 async function loadNewTool() {
   try { newTool = await api("GET", "/api/toolchain"); newToolErr = false; } catch { newTool = null; newToolErr = true; }
   drawNewTool();
@@ -2321,6 +2326,7 @@ async function loadNewTool() {
 function drawNewTool() {
   const box = $("ntool"), starter = $("nstarter").value;
   box.hidden = !GORUST.test(starter);
+  newCreateState();
   if (box.hidden) return;
   const t = newToolFact(), busy = !!vers?.job?.running;
   const name = starter === "laravel-go" ? "Go" : "Rust";
@@ -2347,6 +2353,7 @@ function newOptions() {
   const starter = $("nstarter").value;
   const gr = GORUST.test(starter);
   if (gr) { newTool = null; newToolErr = false; loadNewTool(); } else drawNewTool();
+  newCreateState(); // right away: render() skips drawNew while this select has focus
   const fill = (sel, opts, keep) => {
     const was = keep ? sel.value : "";
     sel.replaceChildren(...opts.map(([value, text, off]) => el("option", { value, disabled: !!off }, text)));
@@ -2433,8 +2440,7 @@ function drawNew() {
   if (!vers) return;
   const job = vers.job;
   const mine = newName && (job.running || job.error || job.message);
-  const tf = newToolFact();
-  $("ncreate").disabled = job.running || (GORUST.test($("nstarter").value) && !(tf && tf.ok));
+  newCreateState();
   // A job started or ended: the toolchain line redraws (its button) or reads the toolchain again.
   const wasBusy = $("ntool").dataset.busy === "1";
   $("ntool").dataset.busy = job.running ? "1" : "";
