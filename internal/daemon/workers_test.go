@@ -369,6 +369,50 @@ func TestReverbPortTimeout(t *testing.T) {
 	}
 }
 
+func TestReverbStartWaitsForOldPort(t *testing.T) {
+	f := newWorkerFixture(t, "", func() *exec.Cmd { return shellCmd("ping -n 30 127.0.0.1 >nul") })
+	if portOpen(8100) {
+		t.Skip("port 8100 is taken on this machine")
+	}
+	ln, err := net.Listen("tcp", "127.0.0.1:8100")
+	if err != nil {
+		t.Skip(err)
+	}
+	defer ln.Close()
+	old := workerPortWait
+	workerPortWait = 3 * time.Second
+	t.Cleanup(func() { workerPortWait = old })
+	go func() { time.Sleep(300 * time.Millisecond); ln.Close() }()
+	if err := f.d.startWorker(workerReverb, "acme.test"); err != nil {
+		t.Fatalf("start failed although the port was freed: %v", err)
+	}
+	if n := f.count(); n != 1 {
+		t.Errorf("starts = %d, want 1", n)
+	}
+}
+
+func TestReverbStartPortStaysBusy(t *testing.T) {
+	f := newWorkerFixture(t, "", func() *exec.Cmd { return shellCmd("ping -n 30 127.0.0.1 >nul") })
+	if portOpen(8100) {
+		t.Skip("port 8100 is taken on this machine")
+	}
+	ln, err := net.Listen("tcp", "127.0.0.1:8100")
+	if err != nil {
+		t.Skip(err)
+	}
+	defer ln.Close()
+	old := workerPortWait
+	workerPortWait = 250 * time.Millisecond
+	t.Cleanup(func() { workerPortWait = old })
+	err = f.d.startWorker(workerReverb, "acme.test")
+	if err == nil || err.Error() != "port 8100 is in use" {
+		t.Errorf("err = %v, want port 8100 is in use", err)
+	}
+	if n := f.count(); n != 0 {
+		t.Errorf("starts = %d, want 0", n)
+	}
+}
+
 // processAlive reports whether a process with the id is still running.
 func processAlive(pid int) bool {
 	h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, uint32(pid))

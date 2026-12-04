@@ -44,6 +44,8 @@ var (
 	workerStopWait = 10 * time.Second
 	// workerReadyWait: how long Reverb has to open its port.
 	workerReadyWait = time.Minute
+	// workerPortWait: how long a Reverb start waits for a busy port to close.
+	workerPortWait = 3 * time.Second
 	// workerOutputWait: after the process exits, how long Wait waits for
 	// output still held open by children it left behind.
 	workerOutputWait = 5 * time.Second
@@ -322,7 +324,9 @@ func (d *daemon) launchWorker(w *worker, gen int, fresh bool) error {
 		w.mu.Lock()
 		w.port = port
 		w.mu.Unlock()
-		if portOpen(port) {
+		// A restart can come right after the old server was killed; its
+		// port may take a moment to close (Go and Rust run a child process).
+		if !waitPortClosed(port, workerPortWait) {
 			return fail(fmt.Errorf("port %d is in use", port))
 		}
 	}
@@ -550,6 +554,18 @@ func serviceOffMsg(kind string) string {
 
 // reverbPort returns the site's Reverb port, assigning and saving one on
 // first use.
+// waitPortClosed reports whether the port is (or within wait becomes) closed.
+func waitPortClosed(port int, wait time.Duration) bool {
+	deadline := time.Now().Add(wait)
+	for portOpen(port) {
+		if !time.Now().Before(deadline) {
+			return false
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	return true
+}
+
 func (d *daemon) reverbPort(name string) (int, error) {
 	d.mu.Lock()
 	p, ok := d.cfg.ReverbPorts[name]
