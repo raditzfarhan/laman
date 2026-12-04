@@ -21,7 +21,7 @@ func TestParseNew(t *testing.T) {
 	}{
 		{args: []string{"shop"}, name: "shop", starter: "laravel"},
 		{args: []string{"shop", "WP"}, name: "shop", starter: "wordpress"},
-		{args: []string{"shop", "laravel-react", "--db", "pgsql", "--php=8.4"}, name: "shop", starter: "laravel-react", db: "postgres", php: "8.4"},
+		{args: []string{"shop", "laravel-react", "--db", "pgsql", "--php=8.4"}, name: "shop", starter: "laravel", db: "postgres", php: "8.4"},
 		{args: []string{"--in", `C:\work`, "acme", "vite", "--template", "vue"}, name: "acme", starter: "vite", in: `C:\work`, template: "vue"},
 		{args: []string{"shop", "--db", "mysql"}, name: "shop", starter: "laravel", db: "mariadb"},
 		{args: nil, bad: true},
@@ -78,6 +78,16 @@ func TestStarters(t *testing.T) {
 			t.Errorf("Laravel starter %s should need a database and a minimum PHP", s.name)
 		}
 	}
+	var names []string
+	for _, s := range starters {
+		names = append(names, s.name)
+	}
+	if got := strings.Join(names, " "); got != "laravel laravel-go laravel-rust wordpress php vite" {
+		t.Errorf("starters = %s", got)
+	}
+	if !starterByName("laravel").laravel() || starterByName("laravel-go").laravel() {
+		t.Error("laravel() should be true only for the laravel starter")
+	}
 	if starterByName("rails") != nil {
 		t.Error("unknown starter found")
 	}
@@ -112,7 +122,8 @@ func TestParseNewGoRust(t *testing.T) {
 }
 
 func TestNewGoRustUsage(t *testing.T) {
-	for _, want := range []string{"laravel-go, laravel-rust", "--go|--rust"} {
+	for _, want := range []string{"laravel (default), laravel-go, laravel-rust, wordpress, php, vite", "--go|--rust",
+		"[--kit react|vue|svelte|livewire | --using vendor/package]", "[--boost|--no-boost]"} {
 		if !strings.Contains(newUsage, want) {
 			t.Errorf("newUsage lacks %q", want)
 		}
@@ -201,8 +212,10 @@ func TestMigrateArgs(t *testing.T) {
 func TestNewGoFailedCLIRemovesFolder(t *testing.T) {
 	calls := goRustFakes(t)
 	_, sites := goRustConfig(t)
-	laravelCLINew = func(r *runner, parent, name, lang string) error {
-		dir := filepath.Join(parent, name)
+	var cliArgs []string
+	laravelCLINew = func(r *runner, parent string, args []string) error {
+		cliArgs = args
+		dir := filepath.Join(parent, args[1])
 		os.MkdirAll(dir, 0o755)
 		os.WriteFile(filepath.Join(dir, "go.mod"), []byte("module shop\n"), 0o644)
 		return errors.New("laravel new: exit status 1")
@@ -216,6 +229,9 @@ func TestNewGoFailedCLIRemovesFolder(t *testing.T) {
 	}
 	if len(*calls) != 0 {
 		t.Errorf("calls after a failed CLI: %v", *calls)
+	}
+	if !slices.Equal(cliArgs, []string{"new", "shop", "--go"}) {
+		t.Errorf("CLI args = %q", cliArgs)
 	}
 }
 
@@ -327,5 +343,234 @@ func TestParseNewNoHosts(t *testing.T) {
 	}
 	if !strings.Contains(newUsage, "[--no-hosts]") {
 		t.Error("newUsage lacks --no-hosts")
+	}
+}
+
+func TestLaravelNewArgs(t *testing.T) {
+	cases := []struct {
+		args []string
+		db   string
+		want string
+	}{
+		{nil, "mariadb", "new shop --php --database mariadb --pest --boost --no-node"},
+		{[]string{"--kit", "livewire", "--auth", "workos", "--teams", "--livewire-class-components", "--tests", "phpunit", "--no-boost"}, "postgres",
+			"new shop --php --database pgsql --livewire --workos --teams --livewire-class-components --phpunit --no-boost --npm"},
+		{[]string{"--using", "acme/kit"}, "sqlite", "new shop --php --database sqlite --using acme/kit --pest --boost --npm"},
+		{[]string{"--kit", "react", "--auth", "none"}, "mariadb", "new shop --php --database mariadb --react --no-authentication --pest --boost --npm"},
+	}
+	for _, c := range cases {
+		o, err := parseNew(append([]string{"shop"}, c.args...))
+		if err != nil {
+			t.Errorf("parseNew(%q): %v", c.args, err)
+			continue
+		}
+		if got := strings.Join(laravelNewArgs("shop", c.db, o), " "); got != c.want {
+			t.Errorf("laravelNewArgs(%q, %s) =\n %s\nwant\n %s", c.args, c.db, got, c.want)
+		}
+	}
+}
+
+func TestParseNewLaravelDefaults(t *testing.T) {
+	o, err := parseNew([]string{"shop"})
+	if err != nil || o.auth != "laravel" || o.tests != "pest" || o.boost != "yes" {
+		t.Errorf("parseNew(shop) = %+v, %v", o, err)
+	}
+}
+
+func TestParseNewKitAliases(t *testing.T) {
+	for alias, kit := range map[string]string{"laravel-react": "react", "laravel-vue": "vue", "laravel-livewire": "livewire"} {
+		o, err := parseNew([]string{"shop", alias})
+		if err != nil || o.starter != "laravel" || o.kit != kit {
+			t.Errorf("parseNew(shop %s) = %+v, %v", alias, o, err)
+		}
+	}
+	_, err := parseNew([]string{"shop", "laravel-vue", "--kit", "react"})
+	if err == nil || err.Error() != "laravel-vue already picks the vue kit; leave out --kit or use the laravel starter" {
+		t.Errorf("laravel-vue --kit react: %v", err)
+	}
+	if o, err := parseNew([]string{"shop", "laravel-vue", "--kit", "vue"}); err != nil || o.kit != "vue" {
+		t.Errorf("laravel-vue --kit vue = %+v, %v", o, err)
+	}
+}
+
+func TestParseNewLaravelChoicesAccepted(t *testing.T) {
+	for _, args := range [][]string{
+		{"shop", "laravel", "--kit=svelte", "--auth", "workos", "--teams"},
+		{"--teams", "shop", "--kit", "livewire", "--livewire-class-components", "--boost", "--boost"},
+		{"shop", "--using", "acme/starter-kit.v2", "--tests", "phpunit", "--no-boost"},
+		{"shop", "--kit", "react", "--auth", "laravel", "--teams", "--in", `C:\work`},
+	} {
+		if o, err := parseNew(args); err != nil {
+			t.Errorf("parseNew(%q) = %+v, %v", args, o, err)
+		}
+	}
+}
+
+func TestParseNewLaravelChoicesRefused(t *testing.T) {
+	for _, args := range [][]string{
+		{"shop", "--teams"},
+		{"shop", "--teams", "--kit", "react", "--auth", "none"},
+		{"shop", "--auth", "workos"},
+		{"shop", "--using", "acme/kit", "--kit", "react"},
+		{"shop", "--using", "notapackage"},
+		{"shop", "--using", "a/b c"},
+		{"shop", "--using", "-x/y"},
+		{"shop", "--livewire-class-components", "--kit", "vue"},
+		{"shop", "--kit", "angular"},
+		{"shop", "--tests", "jest"},
+		{"shop", "wordpress", "--kit", "react"},
+		{"shop", "php", "--kit", "react"},
+		{"shop", "vite", "--kit", "react"},
+		{"shop", "laravel-go", "--kit", "react"},
+		{"shop", "--go", "--no-boost"},
+		{"shop", "--boost", "--no-boost"},
+		{"shop", "--teams=yes", "--kit", "react"},
+		{"shop", "--kit"},
+	} {
+		if o, err := parseNew(args); err == nil {
+			t.Errorf("parseNew(%q) = %+v, want an error", args, o)
+		}
+	}
+}
+
+// laravelSetup fakes a PHP, Node and Composer install, the Laravel CLI, the
+// database seams and the hosts step, so cmdNew runs no real tool.
+func laravelSetup(t *testing.T) (calls *[]string, sites string) {
+	t.Helper()
+	calls = goRustFakes(t)
+	_, sites = goRustConfig(t)
+	for _, f := range []string{
+		filepath.Join(config.BinDir("php"), "8.4.0", "php.exe"),
+		filepath.Join(config.BinDir("node"), "22.0.0", "node.exe"),
+		filepath.Join(config.BinDir("composer"), "2.8.0", "composer.phar"),
+	} {
+		if err := os.MkdirAll(filepath.Dir(f), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(f, nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	oldCLI, oldDrop, oldRun, oldMiss, oldSync := laravelCLIFn, dropEmptyDBFn, daemonRunningFn, hostsMissingFn, syncHostsFn
+	t.Cleanup(func() {
+		laravelCLIFn, dropEmptyDBFn, daemonRunningFn, hostsMissingFn, syncHostsFn = oldCLI, oldDrop, oldRun, oldMiss, oldSync
+	})
+	laravelCLIFn = func() (string, error) {
+		*calls = append(*calls, "ensureCLI")
+		return "laravel.exe", nil
+	}
+	dropEmptyDBFn = func(_ *config.Config, kind, name string) error {
+		*calls = append(*calls, "dropEmptyDB "+kind+" "+name)
+		return nil
+	}
+	pickDBFn = func(*config.Config, *starter, string) (string, error) { return "mariadb", nil }
+	daemonRunningFn = func() bool { return false }
+	hostsMissingFn = func([]string) []string { return nil }
+	syncHostsFn = func([]string, io.Writer) error {
+		t.Error("the hosts file was synced")
+		return nil
+	}
+	return calls, sites
+}
+
+func TestNewLaravelUsesInstaller(t *testing.T) {
+	calls, sites := laravelSetup(t)
+	var runs [][]string
+	var extra []string
+	laravelCLINew = func(r *runner, parent string, args []string) error {
+		*calls = append(*calls, "installer")
+		runs = append(runs, args)
+		extra = r.extraPath
+		dir := filepath.Join(parent, args[1])
+		os.MkdirAll(dir, 0o755)
+		os.WriteFile(filepath.Join(dir, "artisan"), nil, 0o644)
+		return os.WriteFile(filepath.Join(dir, ".env"), []byte("APP_URL=http://localhost:8000\n"), 0o644)
+	}
+	var err error
+	out := captureStdout(t, func() { err = cmdNew([]string{"shop", "--kit", "react"}) })
+	if err != nil {
+		t.Fatalf("cmdNew: %v\n%s", err, out)
+	}
+	o, _ := parseNew([]string{"shop", "--kit", "react"})
+	if len(runs) != 1 || !slices.Equal(runs[0], laravelNewArgs("shop", "mariadb", o)) {
+		t.Errorf("installer runs = %q", runs)
+	}
+	if got := strings.Join(*calls, "|"); !strings.HasPrefix(got, "ensureCLI|createDB mariadb shop|installer") || strings.Count(got, "createDB") != 1 {
+		t.Errorf("calls = %s", got)
+	}
+	if want := filepath.Join(config.BinDir("composer-shim")); !slices.Contains(extra, want) {
+		t.Errorf("extraPath %q lacks the composer shim %s", extra, want)
+	}
+	if !strings.Contains(out, "Running the Laravel installer; Composer and npm take several minutes…") {
+		t.Errorf("no installer line:\n%s", out)
+	}
+	env, _ := os.ReadFile(filepath.Join(sites, "shop", ".env"))
+	if !strings.Contains(string(env), "APP_URL=https://shop.test") || !strings.Contains(string(env), "DB_DATABASE=shop") {
+		t.Errorf(".env:\n%s", env)
+	}
+}
+
+func TestNewLaravelFailedInstallerCleansUp(t *testing.T) {
+	calls, sites := laravelSetup(t)
+	laravelCLINew = func(r *runner, parent string, args []string) error {
+		os.MkdirAll(filepath.Join(parent, args[1], "vendor"), 0o755)
+		return errors.New("laravel new shop: exit status 1")
+	}
+	var err error
+	captureStdout(t, func() { err = cmdNew([]string{"shop"}) })
+	if err == nil || !strings.Contains(err.Error(), "could not create shop") {
+		t.Fatalf("err = %v", err)
+	}
+	if _, statErr := os.Stat(filepath.Join(sites, "shop")); !os.IsNotExist(statErr) {
+		t.Error("the half-made folder is still there")
+	}
+	n := 0
+	for _, c := range *calls {
+		if strings.HasPrefix(c, "dropEmptyDB") {
+			n++
+			if c != "dropEmptyDB mariadb shop" {
+				t.Errorf("dropped %s", c)
+			}
+		}
+	}
+	if n != 1 {
+		t.Errorf("dropEmptyDB calls = %d (%v)", n, *calls)
+	}
+}
+
+func TestNewLaravelSQLiteMakesNoDB(t *testing.T) {
+	calls, _ := laravelSetup(t)
+	pickDBFn = func(*config.Config, *starter, string) (string, error) { return "sqlite", nil }
+	laravelCLINew = func(r *runner, parent string, args []string) error {
+		return errors.New("laravel new shop: exit status 1")
+	}
+	captureStdout(t, func() { cmdNew([]string{"shop", "--db", "sqlite"}) })
+	for _, c := range *calls {
+		if strings.HasPrefix(c, "createDB") || strings.HasPrefix(c, "dropEmptyDB") {
+			t.Errorf("SQLite project touched a database server: %v", *calls)
+		}
+	}
+}
+
+func TestWriteComposerShim(t *testing.T) {
+	t.Setenv("LAMAN_HOME", t.TempDir())
+	for _, php := range []string{`C:\php\8.3\php.exe`, `C:\php\8.4\php.exe`} {
+		dir, err := writeComposerShim(php, `C:\composer\composer.phar`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if dir != config.BinDir("composer-shim") {
+			t.Errorf("dir = %s", dir)
+		}
+		b, err := os.ReadFile(filepath.Join(dir, "composer.bat"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want := `@"` + php + `" "C:\composer\composer.phar" %*` + "\r\n"; string(b) != want {
+			t.Errorf("composer.bat = %q, want %q", b, want)
+		}
+	}
+	if v := config.Latest("composer"); v != "" {
+		t.Errorf("the shim folder counts as a Composer version: %q", v)
 	}
 }

@@ -69,6 +69,7 @@ func TestNewArgsLaravelChoices(t *testing.T) {
 	bad := []newReq{
 		{Name: "shop", Starter: "laravel", Kit: "angular"},
 		{Name: "shop", Starter: "laravel", Using: "x; rm"},
+		{Name: "shop", Starter: "laravel", Using: "-x/y"},
 		{Name: "shop", Starter: "laravel", Boost: "maybe"},
 		{Name: "shop", Starter: "laravel", Auth: "github"},
 		{Name: "shop", Starter: "laravel", Tests: "codeception"},

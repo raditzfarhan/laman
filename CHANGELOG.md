@@ -26,6 +26,21 @@ to the version and date, then tag.
   feature, which the dashboard can add to `Cargo.toml` after backing it up.
 - The dashboard shows Go and Rust sites with their dev server, and the Go,
   Rust and Laravel CLI toolchains.
+- `laman new` adds the new site to the hosts file right away, with one admin
+  prompt, when laman is running. `--no-hosts` skips that; run `laman hosts`
+  later.
+- `laman new` takes the Laravel installer's choices: `--kit
+  react|vue|svelte|livewire` or `--using vendor/package`, `--auth
+  laravel|workos|none`, `--teams`, `--livewire-class-components`, `--tests
+  pest|phpunit` and `--boost` / `--no-boost`.
+
+### Changed
+
+- `laman new` makes Laravel projects with the Laravel installer (`laravel new
+  --php`), installing it when it is missing. The database is created first;
+  if the installer fails, the half-made folder is removed and the database is
+  dropped while it is still empty. The starters `laravel-react`, `laravel-vue`
+  and `laravel-livewire` still work, as `laravel --kit react|vue|livewire`.
 
 ## [0.1.8] - 2026-12-03
 

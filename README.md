@@ -103,22 +103,25 @@ laman import laragon [--from dir] [--dry-run] [--yes] [--db a,b | --no-db]
 
 ```
 laman new shop                         # Laravel, on laman's MariaDB
-laman new shop laravel-react           # or laravel-vue, laravel-livewire (the official starter kits)
+laman new shop --kit react             # a starter kit: react, vue, svelte or livewire
+laman new shop --using acme/kit        # or a community kit (a Composer package)
 laman new blog wordpress
 laman new demo php                     # one index.php
 laman new ui vite                      # Vite; --template vue|svelte-ts|... (default react-ts)
 laman new shop --db postgres           # mariadb, postgres or sqlite
 laman new shop --php 8.4               # pin the new site to another installed PHP
 laman new api --in C:\laragon\www      # another of your project folders
-laman new shop --no-hosts           # skip the admin prompt; run laman hosts later
+laman new shop --no-hosts              # skip the admin prompt; run laman hosts later
 ```
+
+Laravel takes the Laravel installer's choices too: `--auth laravel|workos|none` and `--teams` (with a kit), `--livewire-class-components` (with `--kit livewire`), `--tests pest|phpunit` (default Pest) and `--boost|--no-boost` (default `--boost`). The old starter names `laravel-react`, `laravel-vue` and `laravel-livewire` still work, as `laravel --kit react|vue|livewire`.
 
 In the dashboard, **New project** beside the site list does the same, with the address shown as you type.
 
-- **Laravel:** creates the database, points `.env` at it, at Mailpit and at laman's Redis, sets `APP_URL`, and runs the migrations. The starter kits also get `npm install` and a production build, so the page works without a dev server (`laman npm run dev` for hot reload). Laravel needs PHP 8.3 or newer.
+- **Laravel:** creates the database, then runs the Laravel installer (`laravel new`, installed for you if missing) with laman's PHP, Composer and Node. Afterwards it points `.env` at the database, at Mailpit and at laman's Redis, sets `APP_URL`, and runs the migrations. The starter kits also get `npm install` and a production build from the installer, so the page works without a dev server (`laman npm run dev` for hot reload). This takes several minutes. Laravel needs PHP 8.3 or newer.
 - **Database:** MariaDB when it is installed and on, else PostgreSQL, else SQLite. The database is named after the project (`acme-api` → `acme_api`); if one with that name exists, `laman new` stops before making anything.
 - **WordPress:** downloads the newest release (checked against wordpress.org's SHA-1), creates the MariaDB database and writes `wp-config.php` with fresh keys. Finish with WordPress's own setup at `https://<name>.test/wp-admin/install.php`.
-- **If it fails:** while the files are being made, the half-made folder is removed. A later step that fails (migrations, `npm install`) leaves the project and says what to run. The full output is in `~/.laman/logs/new.log`.
+- **If it fails:** while the files are being made, the half-made folder is removed, and so is the Laravel database if it is still empty. A later step that fails (migrations, `npm install`) leaves the project and says what to run. The full output is in `~/.laman/logs/new.log`.
 
 ## JavaScript apps (dev servers)
 
@@ -454,7 +457,7 @@ The icon, tray mark and dashboard colours come from `../logo/kit` (see its `USAG
 | `laman php [args]` | Run the PHP CLI matching the site you are in, e.g. `laman php artisan migrate` |
 | `laman ext [--php 8.4]` | List PHP extensions; `laman ext enable\|disable\|install\|uninstall <name>` changes them (see [PHP extensions](#php-extensions)) |
 | `laman xdebug on\|off` | Turn Xdebug on or off for this folder's PHP (installs it the first time) |
-| `laman new <name> [starter]` | Start a project: `laravel` (default), `laravel-react\|vue\|livewire`, `wordpress`, `php`, `vite`; `--go` or `--rust` for Laravel for Go / Rust (see [New projects](#new-projects)) |
+| `laman new <name> [starter]` | Start a project: `laravel` (default; `--kit react\|vue\|svelte\|livewire` for a starter kit), `wordpress`, `php`, `vite`; `--go` or `--rust` for Laravel for Go / Rust (see [New projects](#new-projects)) |
 | `laman app [install\|update\|remove\|open\|default] <name>` | Web apps: dbzuper, adminer, phpmyadmin (see [Apps](#apps)) |
 | `laman import laragon [--from dir] [--dry-run] [--yes] [--db a,b \| --no-db]` | Bring Laragon's projects and databases into laman (see [Import from Laragon](#import-from-laragon)) |
 | `laman db` | Open the default database app at `https://db.test` |

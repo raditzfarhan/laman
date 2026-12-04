@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -27,18 +28,13 @@ import (
 
 type starter struct {
 	name, title string
-	pkg         string // Composer package for Laravel starters
-	assets      bool   // run npm install + npm run build afterwards
 	needsDB     bool
 	minPHP      string
 	lang        string // "go" or "rust" for the Laravel CLI starters
 }
 
 var starters = []starter{
-	{name: "laravel", title: "Laravel", pkg: "laravel/laravel", needsDB: true, minPHP: "8.3"},
-	{name: "laravel-react", title: "Laravel with the React starter kit", pkg: "laravel/react-starter-kit", assets: true, needsDB: true, minPHP: "8.3"},
-	{name: "laravel-vue", title: "Laravel with the Vue starter kit", pkg: "laravel/vue-starter-kit", assets: true, needsDB: true, minPHP: "8.3"},
-	{name: "laravel-livewire", title: "Laravel with the Livewire starter kit", pkg: "laravel/livewire-starter-kit", assets: true, needsDB: true, minPHP: "8.3"},
+	{name: "laravel", title: "Laravel", needsDB: true, minPHP: "8.3"},
 	{name: "laravel-go", title: "Laravel for Go", needsDB: true, lang: "go"},
 	{name: "laravel-rust", title: "Laravel for Rust", needsDB: true, lang: "rust"},
 	{name: "wordpress", title: "WordPress", needsDB: true},
@@ -55,21 +51,32 @@ func starterByName(name string) *starter {
 	return nil
 }
 
-func (s *starter) laravel() bool { return s.pkg != "" }
+// laravel is the PHP Laravel starter, made with the Laravel installer.
+func (s *starter) laravel() bool { return s.name == "laravel" }
 
-// laravelish is any Laravel flavour: the Composer ones and Go or Rust.
-func (s *starter) laravelish() bool { return s.pkg != "" || s.lang != "" }
+// laravelish is any Laravel flavour: PHP, Go or Rust.
+func (s *starter) laravelish() bool { return s.laravel() || s.lang != "" }
+
+// kitAliases are the old starter names for Laravel with a starter kit.
+var kitAliases = map[string]string{"laravel-react": "react", "laravel-vue": "vue", "laravel-livewire": "livewire"}
+
+// usingPattern is a Composer package name for --using: vendor/package.
+var usingPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_.-]*/[a-z0-9][a-z0-9_.-]*$`)
 
 // newOpts is what `laman new` was asked for.
 type newOpts struct {
 	name, starter, db, php, in, template string
 	lang                                 string // "go" or "rust" from --go or --rust
 	noHosts                              bool   // --no-hosts: leave the hosts file alone
+
+	// The Laravel installer's choices, for the laravel starter only.
+	kit, auth, using, tests, boost string // boost is "yes" or "no"
+	teams, livewireClass           bool
 }
 
-const newUsage = `usage: laman new <name> [starter] [--go|--rust] [--db mariadb|postgres|sqlite] [--php 8.4] [--in <project folder>] [--template react-ts] [--no-hosts]
-starters: laravel (default), laravel-react, laravel-vue, laravel-livewire, laravel-go, laravel-rust, wordpress, php, vite
---go and --rust pick laravel-go and laravel-rust, which use PostgreSQL`
+const newUsage = `usage: laman new <name> [starter] [--go|--rust] [--db mariadb|postgres|sqlite] [--php 8.4] [--in <project folder>] [--no-hosts] [--template react-ts]
+       Laravel: [--kit react|vue|svelte|livewire | --using vendor/package] [--auth laravel|workos|none] [--teams] [--livewire-class-components] [--tests pest|phpunit] [--boost|--no-boost]
+starters: laravel (default), laravel-go, laravel-rust, wordpress, php, vite`
 
 func parseNew(args []string) (*newOpts, error) {
 	o := &newOpts{}
@@ -92,7 +99,23 @@ func parseNew(args []string) (*newOpts, error) {
 				return nil, fmt.Errorf("%s does not take a value\n%s", key, newUsage)
 			}
 			o.noHosts = true
-		case "--db", "--php", "--in", "--template":
+		case "--teams", "--livewire-class-components", "--boost", "--no-boost":
+			if hasVal {
+				return nil, fmt.Errorf("%s does not take a value\n%s", key, newUsage)
+			}
+			switch key {
+			case "--teams":
+				o.teams = true
+			case "--livewire-class-components":
+				o.livewireClass = true
+			default:
+				boost := map[string]string{"--boost": "yes", "--no-boost": "no"}[key]
+				if o.boost != "" && o.boost != boost {
+					return nil, errors.New("pick --boost or --no-boost, not both")
+				}
+				o.boost = boost
+			}
+		case "--db", "--php", "--in", "--template", "--kit", "--using", "--auth", "--tests":
 			if !hasVal {
 				if i+1 >= len(args) {
 					return nil, fmt.Errorf("%s needs a value\n%s", key, newUsage)
@@ -109,6 +132,14 @@ func parseNew(args []string) (*newOpts, error) {
 				o.in = val
 			case "--template":
 				o.template = val
+			case "--kit":
+				o.kit = strings.ToLower(val)
+			case "--using":
+				o.using = val
+			case "--auth":
+				o.auth = strings.ToLower(val)
+			case "--tests":
+				o.tests = strings.ToLower(val)
 			}
 		default:
 			if strings.HasPrefix(a, "-") {
@@ -128,6 +159,12 @@ func parseNew(args []string) (*newOpts, error) {
 	if o.starter == "wp" {
 		o.starter = "wordpress"
 	}
+	if kit, ok := kitAliases[o.starter]; ok {
+		if o.kit != "" && o.kit != kit {
+			return nil, fmt.Errorf("%s already picks the %s kit; leave out --kit or use the laravel starter", o.starter, kit)
+		}
+		o.starter, o.kit = "laravel", kit
+	}
 	if o.lang != "" {
 		if len(pos) == 2 && o.starter != "laravel-"+o.lang {
 			return nil, fmt.Errorf("--%s goes with the laravel-%s starter, not %s", o.lang, o.lang, o.starter)
@@ -143,7 +180,117 @@ func parseNew(args []string) (*newOpts, error) {
 	if st := starterByName(o.starter); st != nil && st.lang != "" && o.db != "" && o.db != "postgres" {
 		return nil, fmt.Errorf("%s uses PostgreSQL; leave out --db", st.title)
 	}
+	if err := checkLaravelChoices(starterByName(o.starter), o); err != nil {
+		return nil, err
+	}
 	return o, nil
+}
+
+// checkLaravelChoices refuses installer choices that do not go together or
+// that were given for another starter, then fills in the installer's
+// defaults for the laravel starter. An unknown starter is left to cmdNew.
+func checkLaravelChoices(st *starter, o *newOpts) error {
+	if st == nil {
+		return nil
+	}
+	if !st.laravel() {
+		for _, f := range []struct {
+			flag string
+			set  bool
+		}{
+			{"--kit", o.kit != ""}, {"--using", o.using != ""}, {"--auth", o.auth != ""},
+			{"--teams", o.teams}, {"--livewire-class-components", o.livewireClass},
+			{"--tests", o.tests != ""}, {"--boost", o.boost == "yes"}, {"--no-boost", o.boost == "no"},
+		} {
+			if f.set {
+				return fmt.Errorf("%s only goes with the laravel starter, not %s", f.flag, st.name)
+			}
+		}
+		return nil
+	}
+	switch o.kit {
+	case "", "react", "vue", "svelte", "livewire":
+	default:
+		return fmt.Errorf("unknown kit %q; use react, vue, svelte or livewire", o.kit)
+	}
+	if o.using != "" {
+		if o.kit != "" {
+			return errors.New("pick --kit or --using, not both")
+		}
+		if !usingPattern.MatchString(o.using) {
+			return fmt.Errorf("--using takes a Composer package as vendor/package in lowercase, e.g. acme/starter-kit, not %q", o.using)
+		}
+	}
+	switch o.auth {
+	case "", "laravel", "workos", "none":
+	default:
+		return fmt.Errorf("unknown --auth %q; use laravel, workos or none", o.auth)
+	}
+	if o.auth != "" && o.kit == "" {
+		return errors.New("--auth needs a starter kit; add --kit react, vue, svelte or livewire")
+	}
+	if o.teams && (o.kit == "" || o.auth == "none") {
+		return errors.New("--teams needs a starter kit with authentication; add --kit and leave out --auth none")
+	}
+	if o.livewireClass && o.kit != "livewire" {
+		return errors.New("--livewire-class-components goes with --kit livewire")
+	}
+	switch o.tests {
+	case "", "pest", "phpunit":
+	default:
+		return fmt.Errorf("unknown --tests %q; use pest or phpunit", o.tests)
+	}
+	if o.auth == "" {
+		o.auth = "laravel"
+	}
+	if o.tests == "" {
+		o.tests = "pest"
+	}
+	if o.boost == "" {
+		o.boost = "yes"
+	}
+	return nil
+}
+
+// laravelNewArgs is the Laravel installer's command line after the exe.
+// Every question the installer could ask is answered here.
+func laravelNewArgs(name, db string, o *newOpts) []string {
+	driver := map[string]string{"mariadb": "mariadb", "postgres": "pgsql", "sqlite": "sqlite"}[db]
+	args := []string{"new", name, "--php", "--database", driver}
+	switch {
+	case o.kit != "":
+		args = append(args, "--"+o.kit)
+	case o.using != "":
+		args = append(args, "--using", o.using)
+	}
+	switch o.auth {
+	case "workos":
+		args = append(args, "--workos")
+	case "none":
+		args = append(args, "--no-authentication")
+	}
+	if o.teams {
+		args = append(args, "--teams")
+	}
+	if o.livewireClass {
+		args = append(args, "--livewire-class-components")
+	}
+	if o.tests == "phpunit" {
+		args = append(args, "--phpunit")
+	} else {
+		args = append(args, "--pest")
+	}
+	if o.boost == "no" {
+		args = append(args, "--no-boost")
+	} else {
+		args = append(args, "--boost")
+	}
+	if o.kit != "" || o.using != "" {
+		args = append(args, "--npm")
+	} else {
+		args = append(args, "--no-node")
+	}
+	return args
 }
 
 // checkName accepts a folder name that is also a usable site name.
@@ -252,7 +399,8 @@ func cmdNew(args []string) error {
 
 	// Which Node, for Vite and the starter kits' front-end build.
 	nodeDir := install.NodeDir(cfg.DefaultNode())
-	if (st.name == "vite" || st.assets) && nodeDir == "" {
+	kitted := st.laravel() && (o.kit != "" || o.using != "")
+	if (st.name == "vite" || kitted) && nodeDir == "" {
 		return errors.New("this starter needs Node; run `laman install node`")
 	}
 
@@ -262,6 +410,18 @@ func cmdNew(args []string) error {
 		if nodeDir, _, extraPath, err = goRustPrereqs(cfg, st.lang); err != nil {
 			return err
 		}
+	}
+
+	// Laravel: the installer, and a `composer` command for it to run.
+	if st.laravel() {
+		if _, err := laravelCLIFn(); err != nil {
+			return err
+		}
+		shim, err := composerShim(phpExe)
+		if err != nil {
+			return err
+		}
+		extraPath = append(extraPath, shim)
 	}
 
 	// Which database.
@@ -294,15 +454,22 @@ func cmdNew(args []string) error {
 
 	// Make the files. If this fails, nothing of the new folder is kept.
 	var made error
+	createdDB := false
 	switch {
 	case st.lang != "":
-		made = laravelCLINew(r, parent, o.name, st.lang)
+		made = laravelCLINew(r, parent, []string{"new", o.name, "--" + st.lang})
 	case st.laravel():
-		args := []string{"create-project", st.pkg, o.name, "--prefer-dist", "--no-interaction"}
-		if st.name != "laravel" {
-			args = append(args, "--stability=dev") // the starter kits ship from main, as `laravel new` uses them
+		// The installer migrates by itself, so the database comes first.
+		if db != "sqlite" {
+			if err := createDBFn(cfg, db, dbName(o.name)); err != nil {
+				return fmt.Errorf("could not create the %s database %s: %v", serverTitle(db), dbName(o.name), err)
+			}
+			createdDB = true
+			fmt.Fprintf(out, "Created the %s database %s\n", serverTitle(db), dbName(o.name))
 		}
-		made = r.composer(parent, args...)
+		// Without a terminal the installer prints only a closing line.
+		fmt.Fprintln(out, "Running the Laravel installer; Composer and npm take several minutes…")
+		made = laravelCLINew(r, parent, laravelNewArgs(o.name, db, o))
 	case st.name == "wordpress":
 		_, made = install.WordPress(dest)
 	case st.name == "php":
@@ -325,6 +492,11 @@ func cmdNew(args []string) error {
 		if rmErr := os.RemoveAll(dest); rmErr != nil && !errors.Is(rmErr, os.ErrNotExist) {
 			fmt.Fprintf(out, "Could not remove the half-made %s: %v\n", dest, rmErr)
 		}
+		if createdDB {
+			if err := dropEmptyDBFn(cfg, db, dbName(o.name)); err != nil {
+				fmt.Fprintf(out, "Could not drop the database %s: %v\n", dbName(o.name), err)
+			}
+		}
 		return fmt.Errorf("could not create %s: %v (full output in %s)", o.name, firstLine(made), log.Name())
 	}
 
@@ -337,13 +509,6 @@ func cmdNew(args []string) error {
 		notes = append(notes, setupLaravelGoRust(cfg, r, dest, url, st.lang, dbName(o.name))...)
 	case st.laravel():
 		notes = append(notes, setupLaravel(cfg, r, dest, url, db, dbName(o.name))...)
-		if st.assets {
-			if err := r.npm(dest, "install"); err != nil {
-				notes = append(notes, "npm install failed; run `laman npm install` in the project")
-			} else if err := r.npm(dest, "run", "build"); err != nil {
-				notes = append(notes, "the front-end build failed; run `laman npm run build` (or `laman npm run dev`) in the project")
-			}
-		}
 	case st.name == "wordpress":
 		notes = append(notes, setupWordPress(cfg, r.out, dest, dbName(o.name))...)
 	case st.name == "vite":
@@ -440,6 +605,8 @@ var (
 	createDBFn    = createDB
 	migrateFn     = migrateGoRust
 	laravelCLINew = runLaravelCLINew
+	laravelCLIFn  = ensureLaravelCLI
+	dropEmptyDBFn = dropEmptyDB
 	goRustPrereqs = goRustTools
 
 	daemonRunningFn = client.Running
@@ -477,11 +644,16 @@ func checkDBFree(cfg *config.Config, kind, name string) error {
 // dbSQL runs one statement on laman's MariaDB or PostgreSQL and returns
 // its output. name has been checked to be [a-z0-9_] only.
 func dbSQL(cfg *config.Config, kind, sql string) (string, error) {
+	return dbSQLOn(cfg, kind, "postgres", sql)
+}
+
+// dbSQLOn is dbSQL on a given PostgreSQL database; MariaDB ignores db.
+func dbSQLOn(cfg *config.Config, kind, db, sql string) (string, error) {
 	var cmd *exec.Cmd
 	port := strconv.Itoa(dbPort(cfg, kind))
 	if kind == "postgres" {
 		psql := install.PostgresBin(config.Active("postgres", cfg.Postgres), "psql")
-		cmd = exec.Command(psql, "-h", "127.0.0.1", "-p", port, "-U", "postgres", "-d", "postgres", "-tAc", sql)
+		cmd = exec.Command(psql, "-h", "127.0.0.1", "-p", port, "-U", "postgres", "-d", db, "-tAc", sql)
 	} else {
 		cli := install.MariaDBBin(install.MariaDBInstallDir(config.Active("mariadb", cfg.MariaDB)), "mariadb", "mysql")
 		if cli == "" {
@@ -518,9 +690,30 @@ func createDB(cfg *config.Config, kind, name string) error {
 	return err
 }
 
+// dropEmptyDB drops a database laman made for a project that failed, but
+// only while it has no tables: once the installer has migrated, it stays.
+func dropEmptyDB(cfg *config.Config, kind, name string) error {
+	count, err := dbSQL(cfg, kind, "SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA='"+name+"'")
+	if kind == "postgres" {
+		count, err = dbSQLOn(cfg, kind, name, "SELECT COUNT(*) FROM pg_tables WHERE schemaname='public'")
+	}
+	if err != nil {
+		return err
+	}
+	if count != "0" {
+		return nil
+	}
+	q := "DROP DATABASE `" + name + "`"
+	if kind == "postgres" {
+		q = `DROP DATABASE "` + name + `"`
+	}
+	_, err = dbSQL(cfg, kind, q)
+	return err
+}
+
 // setupLaravel points a fresh Laravel app at laman: its address, mail to
-// Mailpit, Redis's port, and the database. Laravel's own create-project
-// scripts have already made .env, the app key and an SQLite database.
+// Mailpit, Redis's port, and the database, which cmdNew made before the
+// installer ran. The installer has already made .env and the app key.
 func setupLaravel(cfg *config.Config, r *runner, dir, url, db, name string) []string {
 	var notes []string
 	env := filepath.Join(dir, ".env")
@@ -533,10 +726,6 @@ func setupLaravel(cfg *config.Config, r *runner, dir, url, db, name string) []st
 		"REDIS_PORT":  strconv.Itoa(cfg.RedisPort),
 	}
 	if db != "sqlite" {
-		if err := createDBFn(cfg, db, name); err != nil {
-			return append(notes, fmt.Sprintf("could not create the %s database %s (%v); the app still uses SQLite", serverTitle(db), name, err))
-		}
-		fmt.Fprintf(r.out, "Created the %s database %s\n", serverTitle(db), name)
 		values["DB_CONNECTION"] = map[string]string{"mariadb": "mariadb", "postgres": "pgsql"}[db]
 		values["DB_HOST"] = "127.0.0.1"
 		values["DB_PORT"] = strconv.Itoa(dbPort(cfg, db))
@@ -594,16 +783,53 @@ func migrateGoRust(r *runner, dir, lang string) error {
 	return r.run(dir, r.lookup(exe), args...)
 }
 
-// runLaravelCLINew makes the project with the Laravel CLI. Its stdin
-// answers "no" to an offer to update itself.
-func runLaravelCLINew(r *runner, parent, name, lang string) error {
+// runLaravelCLINew makes the project with the Laravel CLI; args come after
+// the exe. Its stdin answers "no" to an offer to update itself.
+func runLaravelCLINew(r *runner, parent string, args []string) error {
 	exe := install.LaravelCLIExe()
 	if exe == "" {
 		return errors.New("the Laravel CLI is not installed; run `laman install laravel`")
 	}
 	r.stdin = strings.NewReader("n\n")
 	defer func() { r.stdin = nil }()
-	return r.run(parent, exe, "new", name, "--"+lang)
+	return r.run(parent, exe, args...)
+}
+
+// ensureLaravelCLI returns the Laravel CLI, installing it when it is missing.
+func ensureLaravelCLI() (string, error) {
+	if exe := install.LaravelCLIExe(); exe != "" {
+		return exe, nil
+	}
+	if _, err := install.LaravelCLI(); err != nil {
+		return "", err
+	}
+	if exe := install.LaravelCLIExe(); exe != "" {
+		return exe, nil
+	}
+	return "", errors.New("the Laravel CLI is missing after installing it")
+}
+
+// composerShim gives the Laravel installer a `composer` command: laman has
+// only composer.phar, which it fetches when it is missing. It returns the
+// folder to put on PATH.
+func composerShim(phpExe string) (string, error) {
+	phar, err := composerPhar()
+	if err != nil {
+		return "", err
+	}
+	return writeComposerShim(phpExe, phar)
+}
+
+// writeComposerShim writes composer.bat, which runs phar with phpExe, into
+// a folder of its own and returns that folder. It is written on every run,
+// since each project may use another PHP.
+func writeComposerShim(phpExe, phar string) (string, error) {
+	dir := config.BinDir("composer-shim") // not under bin/composer, where folders are versions
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return "", err
+	}
+	bat := `@"` + phpExe + `" "` + phar + `" %*` + "\r\n"
+	return dir, os.WriteFile(filepath.Join(dir, "composer.bat"), []byte(bat), 0o644)
 }
 
 // goRustTools checks what Laravel for Go or Rust needs and installs the
@@ -631,13 +857,8 @@ func goRustTools(cfg *config.Config, lang string) (nodeDir, cliExe string, extra
 			extra = append(extra, bin)
 		}
 	}
-	if cliExe = install.LaravelCLIExe(); cliExe == "" {
-		if _, err = install.LaravelCLI(); err != nil {
-			return "", "", nil, err
-		}
-		if cliExe = install.LaravelCLIExe(); cliExe == "" {
-			return "", "", nil, errors.New("the Laravel CLI is missing after installing it")
-		}
+	if cliExe, err = ensureLaravelCLI(); err != nil {
+		return "", "", nil, err
 	}
 	return nodeDir, cliExe, extra, nil
 }
@@ -685,7 +906,7 @@ type runner struct {
 	phpExe string // php.exe
 	node   string // Node folder, or ""
 
-	extraPath    []string  // more folders for PATH: Go's bin, cargo's bin
+	extraPath    []string  // more folders for PATH: Go's bin, cargo's bin, the composer shim
 	dropComposer bool      // take Composer's global bin off PATH
 	stdin        io.Reader // fed to the next command, if set
 }
@@ -729,17 +950,19 @@ func (r *runner) run(dir, exe string, args ...string) error {
 
 func (r *runner) php(dir string, args ...string) error { return r.run(dir, r.phpExe, args...) }
 
-func (r *runner) composer(dir string, args ...string) error {
-	phar := install.ComposerPhar()
-	if phar == "" {
-		if _, err := install.Composer(); err != nil {
-			return err
-		}
-		if phar = install.ComposerPhar(); phar == "" {
-			return errors.New("composer.phar is missing after installing Composer")
-		}
+// composerPhar returns laman's composer.phar, installing Composer first
+// when it is missing.
+func composerPhar() (string, error) {
+	if phar := install.ComposerPhar(); phar != "" {
+		return phar, nil
 	}
-	return r.run(dir, r.phpExe, append([]string{phar}, args...)...)
+	if _, err := install.Composer(); err != nil {
+		return "", err
+	}
+	if phar := install.ComposerPhar(); phar != "" {
+		return phar, nil
+	}
+	return "", errors.New("composer.phar is missing after installing Composer")
 }
 
 func (r *runner) npm(dir string, args ...string) error {

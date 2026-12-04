@@ -21,7 +21,7 @@ var (
 	newAuth  = map[string]bool{"": true, "laravel": true, "workos": true, "none": true}
 	newTests = map[string]bool{"": true, "pest": true, "phpunit": true}
 	newBoost = map[string]bool{"": true, "yes": true, "no": true}
-	newUsing = regexp.MustCompile(`^[a-z0-9_.-]+/[a-z0-9_.-]+$`)
+	newUsing = regexp.MustCompile(`^[a-z0-9][a-z0-9_.-]*/[a-z0-9][a-z0-9_.-]*$`)
 )
 
 // newReq is the dashboard's "New project" form. The Laravel fields only
