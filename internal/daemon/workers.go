@@ -198,7 +198,7 @@ func (d *daemon) startWorker(kind, host string) error {
 	if !ok {
 		return fmt.Errorf("no site %s", host)
 	}
-	if !exists(filepath.Join(site.Path, "artisan")) {
+	if !workerApp(kind, site) {
 		return fmt.Errorf("%s is not a Laravel app", site.Host)
 	}
 	var args []string
@@ -269,7 +269,10 @@ func (d *daemon) launchWorker(w *worker, gen int, fresh bool) error {
 		return err
 	}
 
-	phpExe := d.workerPHP(site)
+	phpExe := ""
+	if !(w.kind == workerReverb && goRustKind(site.Kind)) {
+		phpExe = d.workerPHP(site) // Go and Rust Reverb runs the app's own binary
+	}
 
 	port := 0
 	switch w.kind {
@@ -483,9 +486,10 @@ func (d *daemon) workerExited(w *worker, gen int, run *workerRun, err error) {
 func waitWorkerPort(w *worker, gen, pid, port int) {
 	// mine: the run being watched is still the worker's, and still starting.
 	mine := func() bool { return w.current(gen) && w.pid == pid && w.state == workerStarting }
-	deadline := time.Now().Add(workerReadyWait)
+	wait := reverbReadyWait(w.site.Kind)
+	deadline := time.Now().Add(wait)
 	for time.Now().Before(deadline) {
-		time.Sleep(min(300*time.Millisecond, workerReadyWait/4))
+		time.Sleep(min(300*time.Millisecond, wait/4))
 		w.mu.Lock()
 		ok := mine()
 		w.mu.Unlock()
@@ -506,7 +510,7 @@ func waitWorkerPort(w *worker, gen, pid, port int) {
 		w.mu.Unlock()
 		return
 	}
-	msg := fmt.Sprintf("Reverb did not open port %d within %s", port, waitText(workerReadyWait))
+	msg := fmt.Sprintf("Reverb did not open port %d within %s", port, waitText(wait))
 	w.state, w.errMsg, w.failed = workerCrashed, msg, true
 	w.addLineLocked("[laman] " + msg)
 	host := w.site.Host
@@ -583,8 +587,17 @@ func (d *daemon) reverbPort(name string) (int, error) {
 // with the site's PHP.
 func realWorkerCommand(w *worker) (*exec.Cmd, string, error) {
 	w.mu.Lock()
-	kind, dir, phpExe, port, appArgs := w.kind, w.site.Path, w.phpExe, w.port, w.args
+	kind, site, phpExe, port, appArgs := w.kind, w.site, w.phpExe, w.port, w.args
+	dir := site.Path
 	w.mu.Unlock()
+	if kind == workerReverb && goRustKind(site.Kind) {
+		exe, args, env := reverbCommand(site, port)
+		cmd := exec.Command(exe, args...)
+		cmd.Dir = dir
+		cmd.Env = append(devEnv(site, 0), env...)
+		noWindow(cmd)
+		return cmd, filepath.Base(exe) + " " + strings.Join(args, " "), nil
+	}
 	if !exists(phpExe) {
 		return nil, "", fmt.Errorf("PHP is not installed at %s", phpExe)
 	}
@@ -806,7 +819,7 @@ func (d *daemon) syncWorkers() {
 			}
 		case ok && w.active() && !d.switchedOn(w.kind, s.Name):
 			off = append(off, job{w.kind, s.Host, w}) // switched off in config.json
-		case ok && w.active() && w.site.PHP != s.PHP:
+		case ok && w.active() && w.site.PHP != s.PHP && !(w.kind == workerReverb && goRustKind(s.Kind)):
 			if isAppKind(w.kind) {
 				restartApps[s.App] = true
 			} else {
@@ -857,7 +870,7 @@ func (d *daemon) syncWorkers() {
 		}
 	}
 	for _, j := range fresh {
-		if s, ok := byHost[j.host]; !ok || !exists(filepath.Join(s.Path, "artisan")) {
+		if s, ok := byHost[j.host]; !ok || !workerApp(j.kind, s) {
 			continue // not a Laravel app (any more): nothing to start, nothing to log
 		}
 		start = append(start, j)
@@ -1303,14 +1316,17 @@ func (d *daemon) setupReverbEnv(s sites.Site) (reverbEnvReply, error) {
 	if !ok {
 		return reverbEnvReply{}, fmt.Errorf("%s has no .env", s.Host)
 	}
-	if vals["REVERB_APP_KEY"] == "" {
+	var creds []envKV
+	if goRustKind(s.Kind) {
+		creds = reverbCredentials(vals)
+	} else if vals["REVERB_APP_KEY"] == "" {
 		return reverbEnvReply{}, errors.New("run php artisan reverb:install first")
 	}
 	rp, err := d.reverbPort(s.Name)
 	if err != nil {
 		return reverbEnvReply{}, err
 	}
-	want := d.reverbWant(s, rp)
+	want := append(d.reverbWant(s, rp), creds...)
 	changed := envMismatch(vals, want)
 	backup := ""
 	if len(changed) > 0 {
@@ -1332,6 +1348,15 @@ func (d *daemon) setupReverbEnv(s sites.Site) (reverbEnvReply, error) {
 		changed = []string{}
 	}
 	return reverbEnvReply{Changed: changed, Backup: backup, ConfigCached: exists(filepath.Join(s.Path, "bootstrap", "cache", "config.php"))}, nil
+}
+
+// workerApp: whether site can run a worker of kind: Reverb also runs for Go
+// and Rust apps, the queue needs artisan.
+func workerApp(kind string, s sites.Site) bool {
+	if kind == workerReverb {
+		return laravelApp(s)
+	}
+	return exists(filepath.Join(s.Path, "artisan"))
 }
 
 // switchWorkerOff stops a worker that was switched off; it then shows as
@@ -1384,7 +1409,7 @@ func (d *daemon) workerRoutes(mux *http.ServeMux) {
 			return
 		}
 		if req.On {
-			if !exists(filepath.Join(s.Path, "artisan")) {
+			if !workerApp(kind, s) {
 				fail(w, http.StatusBadRequest, "%s is not a Laravel app", s.Host)
 				return
 			}

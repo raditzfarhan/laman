@@ -32,6 +32,7 @@ type siteDetail struct {
 // filled for a project without artisan.
 type workersFact struct {
 	Laravel bool             `json:"laravel"`
+	Kind    string           `json:"kind,omitempty"` // the site's kind: Go and Rust apps run Reverb only
 	Queue   queueWorkerFact  `json:"queue"`
 	Reverb  reverbWorkerFact `json:"reverb"`
 }
@@ -42,6 +43,7 @@ type queueWorkerFact struct {
 	Suggest bool         `json:"suggest"` // the .env queues jobs, and the worker is off
 	Inline  bool         `json:"inline"`  // QUEUE_CONNECTION=sync/null: nothing to run
 	Note    string       `json:"note,omitempty"`
+	Mode    string       `json:"mode,omitempty"` // "dev": the queue runs with the dev server
 }
 
 type reverbWorkerFact struct {
@@ -143,9 +145,12 @@ func (d *daemon) siteDetail(s sites.Site) siteDetail {
 
 // workersFact reads the site's files only: no PHP runs here.
 func (d *daemon) workersFact(s sites.Site, cfg *config.Config) *workersFact {
-	f := &workersFact{Laravel: exists(filepath.Join(s.Path, "artisan")), Reverb: reverbWorkerFact{EnvMismatch: []string{}}}
+	f := &workersFact{Laravel: laravelApp(s), Kind: s.Kind, Reverb: reverbWorkerFact{EnvMismatch: []string{}}}
 	if !f.Laravel {
 		return f
+	}
+	if goRustKind(s.Kind) {
+		return d.goRustWorkersFact(f, s, cfg)
 	}
 	vals, hasEnv := readEnvFile(s.Path)
 	_, appKey := vals["APP_KEY"]
@@ -160,6 +165,32 @@ func (d *daemon) workersFact(s sites.Site, cfg *config.Config) *workersFact {
 	rv.Suggest = rv.Installed && !rv.On
 	rv.Port = cfg.ReverbPorts[s.Name]
 	rv.NeedsInstall = vals["REVERB_APP_KEY"] == ""
+	if rv.On && rv.Port > 0 {
+		scheme, port := d.siteEndpoint(s.Host)
+		rv.URL = "ws" + strings.TrimPrefix(caddyconf.URL(s.Host, scheme == "https", port), "http") + "app"
+		rv.EnvMismatch = envMismatch(vals, reverbEnv(s.Host, scheme, port, rv.Port))
+		if rv.EnvMismatch == nil {
+			rv.EnvMismatch = []string{}
+		}
+		rv.EnvOK = len(rv.EnvMismatch) == 0
+	}
+	return f
+}
+
+// goRustWorkersFact fills the facts of a Go or Rust app: Reverb only (laman
+// fills its credentials, so it never needs installing); the queue, if the
+// dev script runs one, belongs to the dev server.
+func (d *daemon) goRustWorkersFact(f *workersFact, s sites.Site, cfg *config.Config) *workersFact {
+	vals, _ := readEnvFile(s.Path)
+	if queueRunsWithDev(s.Path) {
+		f.Queue.Mode = "dev"
+	}
+	f.Queue.Status = WorkerStatus{Host: s.Host, Kind: workerQueue, State: workerOff}
+	rv := &f.Reverb
+	rv.On, rv.Status = cfg.Reverb[s.Name], d.workerState(workerReverb, s.Host)
+	rv.Installed = s.Kind == sites.KindGo || rustHasReverb(s.Path)
+	rv.Suggest = rv.Installed && !rv.On
+	rv.Port = cfg.ReverbPorts[s.Name]
 	if rv.On && rv.Port > 0 {
 		scheme, port := d.siteEndpoint(s.Host)
 		rv.URL = "ws" + strings.TrimPrefix(caddyconf.URL(s.Host, scheme == "https", port), "http") + "app"
