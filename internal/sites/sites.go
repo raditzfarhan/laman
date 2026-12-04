@@ -39,8 +39,9 @@ type Site struct {
 	App string `json:"app,omitempty"`
 	// Folder is the project folder the site was found in; empty for links.
 	Folder string `json:"folder,omitempty"`
-	// Kind is what the folder holds (KindPHP, KindNode, ...). For a Node
-	// app, Framework names it ("Nuxt") and DevCmd starts its dev server
+	// Kind is what the folder holds (KindPHP, KindNode, KindGo, KindRust,
+	// ...). For an app with a dev server (Node, Laravel Go, Laravel Rust),
+	// Framework names it ("Nuxt", "Laravel Go") and DevCmd starts it
 	// ("pnpm run dev"). Proxy is the address a `laman proxy` site forwards
 	// to ("127.0.0.1:3000").
 	Kind      string `json:"kind"`

@@ -12,6 +12,8 @@ const (
 	KindPHP    = "php"    // PHP (index.php, composer.json): served by PHP
 	KindStatic = "static" // plain files with an index.html
 	KindNode   = "node"   // a JavaScript app run by its own dev server
+	KindGo     = "go"     // a Laravel Go app (go.laravel.com), run by air
+	KindRust   = "rust"   // a Laravel Rust app (laravel-rust), run by cargo
 	KindProxy  = "proxy"  // `laman proxy`: forwarded to a port
 	KindGroup  = "group"  // holds several projects in its subfolders
 	KindNone   = "none"   // nothing a browser can open (infra, docs, notes)
@@ -42,6 +44,16 @@ func detect(s *Site) {
 	p, root := s.Path, s.Root
 	if exists(filepath.Join(root, "index.php")) || exists(filepath.Join(p, "composer.json")) || exists(filepath.Join(p, "index.php")) {
 		s.Kind = KindPHP
+		return
+	}
+	if _, ok := LaravelGo(p); ok {
+		s.Kind, s.Framework = KindGo, "Laravel Go"
+		s.DevCmd = laravelAppCmd(p, "go run github.com/air-verse/air@v1.67.4")
+		return
+	}
+	if _, ok := LaravelRust(p); ok {
+		s.Kind, s.Framework = KindRust, "Laravel Rust"
+		s.DevCmd = laravelAppCmd(p, "cargo run")
 		return
 	}
 	if fw, cmd, ok := nodeApp(p); ok {
