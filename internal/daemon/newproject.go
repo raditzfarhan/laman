@@ -15,7 +15,7 @@ import (
 var (
 	newName    = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 	newStarter = map[string]bool{"laravel": true, "laravel-react": true, "laravel-vue": true, "laravel-livewire": true,
-		"wordpress": true, "php": true, "vite": true}
+		"laravel-go": true, "laravel-rust": true, "wordpress": true, "php": true, "vite": true}
 	newDB = map[string]bool{"": true, "mariadb": true, "postgres": true, "sqlite": true}
 )
 
@@ -26,10 +26,11 @@ func newArgs(cfg *config.Config, name, starter, db, php, folder string) ([]strin
 		return nil, false
 	}
 	args := []string{"new", name, starter}
-	if db != "" {
+	goRust := starter == "laravel-go" || starter == "laravel-rust" // always PostgreSQL, no PHP
+	if db != "" && !goRust {
 		args = append(args, "--db", db)
 	}
-	if php != "" {
+	if php != "" && !goRust {
 		args = append(args, "--php", php)
 	}
 	if folder != "" {

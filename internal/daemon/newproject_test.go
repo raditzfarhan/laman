@@ -32,3 +32,18 @@ func TestNewArgs(t *testing.T) {
 		}
 	}
 }
+
+func TestNewArgsGoRust(t *testing.T) {
+	cfg := &config.Config{}
+	for _, st := range []string{"laravel-go", "laravel-rust"} {
+		got, ok := newArgs(cfg, "shop", st, "", "", "")
+		if !ok || !slices.Equal(got, []string{"new", "shop", st}) {
+			t.Errorf("newArgs(%s) = %q, %v", st, got, ok)
+		}
+		// Even if the form sent them, a Go or Rust starter takes neither.
+		got, ok = newArgs(cfg, "shop", st, "mariadb", "8.4", "")
+		if !ok || slices.Contains(got, "--php") || slices.Contains(got, "--db") {
+			t.Errorf("newArgs(%s, db, php) = %q, %v", st, got, ok)
+		}
+	}
+}
