@@ -1,16 +1,15 @@
 package daemon
 
 import (
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
+	"testing"
 	"time"
 
 	"laman/internal/config"
-	"os"
-	"path/filepath"
-	"testing"
-
 	"laman/internal/sites"
 )
 
@@ -165,6 +164,7 @@ func devFixture(t *testing.T, site sites.Site) *daemon {
 
 func TestStartDevAcceptsGoRust(t *testing.T) {
 	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "package.json"), []byte(`{}`), 0o644)
 	os.MkdirAll(filepath.Join(dir, "node_modules"), 0o755)
 	site := sites.Site{Name: "gosite", Host: "gosite.test", Path: dir, Kind: sites.KindGo, DevCmd: "echo hi"}
 	d := devFixture(t, site)
@@ -277,4 +277,22 @@ func TestStopDevEndsGrandchildren(t *testing.T) {
 			t.Errorf("ping %d survived stopDev", p)
 		}
 	}
+}
+
+func TestStartDevGoNodeModulesCheck(t *testing.T) {
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "package.json"), []byte(`{}`), 0o644)
+	site := sites.Site{Name: "gosite", Host: "gosite.test", Path: dir, Kind: sites.KindGo, DevCmd: "echo hi"}
+	d := devFixture(t, site)
+	if err := d.startDev("gosite.test"); err == nil || !strings.Contains(err.Error(), "node_modules") {
+		t.Errorf("package.json without node_modules: %v", err)
+	}
+
+	bare := t.TempDir()
+	site = sites.Site{Name: "bare", Host: "bare.test", Path: bare, Kind: sites.KindGo, DevCmd: "echo hi"}
+	d = devFixture(t, site)
+	if err := d.startDev("bare.test"); err != nil {
+		t.Errorf("no package.json: %v", err)
+	}
+	d.stopDev("bare.test")
 }

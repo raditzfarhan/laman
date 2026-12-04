@@ -164,7 +164,7 @@ func (d *daemon) startDev(host string) error {
 	if !sites.DevServerKind(site.Kind) || site.DevCmd == "" {
 		return fmt.Errorf("%s is not an app with a dev server", site.Host)
 	}
-	if site.Kind == sites.KindNode && !exists(filepath.Join(site.Path, "node_modules")) {
+	if (site.Kind == sites.KindNode || exists(filepath.Join(site.Path, "package.json"))) && !exists(filepath.Join(site.Path, "node_modules")) {
 		return fmt.Errorf("%s has no node_modules yet: run `%s install` in %s first", site.Host, sites.PackageManager(site.Path), site.Path)
 	}
 	if strings.HasPrefix(site.DevCmd, "bun ") && !install.HaveBun() {
