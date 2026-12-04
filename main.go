@@ -69,6 +69,8 @@ Usage:
   laman install bun               install bun, for projects that use it
   laman install rust [--yes]      install Rust (rustup) and check the C++ Build Tools it needs
   laman bun|bunx [args]           run laman's bun with the project's Node on PATH
+  laman install laravel           install the Laravel CLI (newest release)
+  laman laravel [args]            run the Laravel CLI with laman's Node, Go and Rust on PATH
 
   laman start | stop | restart    run or stop the background services
   laman status                    show services and sites
@@ -163,6 +165,8 @@ func main() {
 		err = cmdPHP(args)
 	case "composer":
 		err = cmdComposer(args)
+	case "laravel":
+		err = cmdLaravel(args)
 	case "mail":
 		err = cmdMail()
 	case "share":
@@ -286,7 +290,7 @@ Done. Next (in a new terminal):
 
 func cmdInstall(args []string) error {
 	if len(args) == 0 {
-		return errors.New("usage: laman install php|mariadb|postgres|node|bun|composer|mailpit|redis [version]")
+		return errors.New("usage: laman install php|mariadb|postgres|node|bun|go|rust|laravel|composer|mailpit|redis [version]")
 	}
 	want := ""
 	if len(args) > 1 {
@@ -341,10 +345,14 @@ func cmdInstall(args []string) error {
 		if _, err = install.Rust(); err == nil {
 			err = ensureBuildTools(args[1:])
 		}
+	case "laravel":
+		if _, err = install.LaravelCLI(); err == nil {
+			fmt.Println("`laman laravel` runs it.")
+		}
 	case "nginx", "caddy":
 		fmt.Println("Nothing to install: laman has Caddy built in as its web server.")
 	default:
-		return fmt.Errorf("unknown component %q (php, mariadb, postgres, node, bun, go, composer, mailpit, redis)", args[0])
+		return fmt.Errorf("unknown component %q (php, mariadb, postgres, node, bun, go, rust, laravel, composer, mailpit, redis)", args[0])
 	}
 	return err
 }
@@ -387,7 +395,7 @@ func cmdVersions() {
 	} else {
 		fmt.Printf("%-8s (none)\n", "rust")
 	}
-	for _, kind := range []string{"php", "node", "go", "mariadb", "postgres", "redis", "composer", "mailpit"} {
+	for _, kind := range []string{"php", "node", "go", "mariadb", "postgres", "redis", "composer", "laravel", "mailpit"} {
 		list := config.Installed(kind)
 		if len(list) == 0 {
 			fmt.Printf("%-8s (none)\n", kind)

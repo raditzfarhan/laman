@@ -171,3 +171,49 @@ func ensureGoPath() error {
 	}
 	return nil
 }
+
+// cmdLaravel runs the Laravel CLI with laman's Node, Go and cargo first on
+// PATH and Composer's global bin folder off it, so the CLI scaffolds and
+// serves with laman's tools rather than a stale `laravel` installer.
+func cmdLaravel(args []string) error {
+	exe := install.LaravelCLIExe()
+	if exe == "" {
+		return errors.New("the Laravel CLI is not installed; run `laman install laravel`")
+	}
+	var front []string
+	if cfg, err := config.Load(); err == nil {
+		v, _, _ := nodeHere(cfg)
+		dir := install.NodeDir(v)
+		if dir == "" {
+			dir = install.NodeDir(cfg.DefaultNode())
+		}
+		if dir != "" {
+			front = append(front, dir, install.NpmPrefix())
+		}
+	}
+	if bin := install.GoBin(); bin != "" {
+		front = append(front, bin)
+	}
+	if bin := install.CargoBin(); bin != "" {
+		front = append(front, bin)
+	}
+	os.Setenv("PATH", laravelPath(os.Getenv("PATH"), front, os.Getenv("APPDATA")))
+	return runPassthrough(exe, args...)
+}
+
+// laravelPath puts front first on path and drops Composer's global bin
+// folder (%APPDATA%\Composer\vendor\bin).
+func laravelPath(path string, front []string, appData string) string {
+	drop := ""
+	if appData != "" {
+		drop = strings.ToLower(filepath.Clean(filepath.Join(appData, "Composer", "vendor", "bin")))
+	}
+	out := append([]string(nil), front...)
+	for _, d := range strings.Split(path, ";") {
+		if d == "" || (drop != "" && strings.ToLower(filepath.Clean(d)) == drop) {
+			continue
+		}
+		out = append(out, d)
+	}
+	return strings.Join(out, ";")
+}
