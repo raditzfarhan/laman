@@ -127,9 +127,7 @@ func cmdSelfUninstall(args []string) error {
 	}
 	bin := filepath.Dir(installedExe())
 	dirs := []string{bin, config.NodeLink(), install.NpmPrefix()}
-	if goBin := install.GoBin(); goBin != "" {
-		dirs = append(dirs, goBin)
-	}
+	dirs = append(dirs, filepath.Join(config.GoLink(), "bin"))
 	for _, dir := range dirs {
 		if removed, err := removeFromUserPath(dir); err != nil {
 			fmt.Fprintf(os.Stderr, "warning: could not take %s off your PATH: %v\n", dir, err)

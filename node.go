@@ -139,10 +139,14 @@ func firstNodeOnPath() string {
 // ensureGoPath puts laman's Go on the user PATH, and warns when another Go
 // would be found first.
 func ensureGoPath() error {
-	bin := install.GoBin()
-	if bin == "" {
+	cur := install.GoBin()
+	if cur == "" {
 		return nil
 	}
+	if err := desktop.Junction(config.GoLink(), filepath.Dir(cur)); err != nil {
+		return err
+	}
+	bin := filepath.Join(config.GoLink(), "bin")
 	added, err := addToUserPath(bin)
 	if err != nil {
 		return fmt.Errorf("add %s to PATH: %w", bin, err)
@@ -155,6 +159,9 @@ func ensureGoPath() error {
 		d := filepath.Clean(dir)
 		if strings.ToLower(d) == clean {
 			break
+		}
+		if strings.HasPrefix(strings.ToLower(d), strings.ToLower(filepath.Clean(config.BinDir("go")))+`\`) {
+			continue // a laman Go folder from an older install is not foreign
 		}
 		if _, err := os.Stat(filepath.Join(d, "go.exe")); err == nil {
 			fmt.Printf("Note: %s comes earlier on your PATH, so plain `go` still runs that one.\n"+

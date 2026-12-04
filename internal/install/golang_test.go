@@ -40,6 +40,15 @@ func TestPickGo(t *testing.T) {
 	}
 }
 
+func TestPickGoUnsafeName(t *testing.T) {
+	for _, name := range []string{"../x.windows-amd64.zip", `a\b.windows-amd64.zip`, "a/b.windows-amd64.zip", "c:x.windows-amd64.zip"} {
+		rels := []goRelease{{Version: "go1.27.3", Stable: true, Files: []goFile{{Filename: name, OS: "windows", Arch: "amd64", SHA256: "bb", Kind: "archive"}}}}
+		if _, _, err := pickGo(rels, ""); err == nil {
+			t.Errorf("%q accepted", name)
+		}
+	}
+}
+
 func TestGoVersionParse(t *testing.T) {
 	if v := parseGoVersion("go version go1.27.3 windows/amd64\n"); v != "1.27.3" {
 		t.Errorf("got %q", v)

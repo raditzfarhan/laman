@@ -598,6 +598,11 @@ func (c *Config) SetEnabled(kind string, on bool) {
 
 func NodeLink() string { return filepath.Join(Home(), "node") }
 
+// GoLink is the stable junction to the newest installed Go; its bin folder is
+// the one PATH entry laman keeps for Go. (BinDir("go") is Homein\go, so the
+// names do not collide.)
+func GoLink() string { return filepath.Join(Home(), "go") }
+
 // NodeFor picks the Node version for a folder: the nearest .nvmrc or
 // .node-version above it; else, when package.json's engines.node rules out
 // the default, the newest installed version it allows; else the default.

@@ -78,6 +78,9 @@ func pickGo(rels []goRelease, want string) (goRelease, goFile, error) {
 		}
 		for _, f := range r.Files {
 			if f.OS == "windows" && f.Arch == "amd64" && f.Kind == "archive" && strings.HasSuffix(f.Filename, ".zip") {
+				if strings.ContainsAny(f.Filename, `/\:`) || strings.Contains(f.Filename, "..") {
+					return goRelease{}, goFile{}, fmt.Errorf("Go %s: unsafe file name %q", v, f.Filename)
+				}
 				return r, f, nil
 			}
 		}
