@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -27,8 +28,18 @@ var (
 
 // cargoManual is the error for a features array the line editor can't take.
 func cargoManual(feature, crate string) error {
-	return fmt.Errorf("add %q to %s's features in Cargo.toml by hand", feature, crate)
+	return cargoByHand{fmt.Sprintf("add %q to %s's features in Cargo.toml by hand", feature, crate)}
 }
+
+// errCargoByHand marks a Cargo.toml laman can't edit safely.
+var errCargoByHand = errors.New("edit Cargo.toml by hand")
+
+type cargoByHand struct{ msg string }
+
+func (e cargoByHand) Error() string        { return e.msg }
+func (e cargoByHand) Is(target error) bool { return target == errCargoByHand }
+
+var errNoCargo = errors.New("this app has no Cargo.toml")
 
 // cargoSplitComment splits a line at a # outside quotes.
 func cargoSplitComment(s string) (code, comment string) {
@@ -246,7 +257,7 @@ func addCargoFeature(toml, crate, feature string) (out string, changed bool, err
 		lines = append(lines[:at+1], append([]cargoLine{add}, lines[at+1:]...)...)
 		return cargoJoin(lines), true, nil
 	}
-	return toml, false, nil
+	return toml, false, manual
 }
 
 const cargoKeepBackups = 20
@@ -287,6 +298,9 @@ func pruneCargoBackups(dir string) {
 func setCargoFeature(s sites.Site, crate, feature string) (changed bool, backup string, err error) {
 	path := filepath.Join(s.Path, "Cargo.toml")
 	orig, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return false, "", errNoCargo
+	}
 	if err != nil {
 		return false, "", err
 	}
@@ -355,7 +369,7 @@ func (d *daemon) cargoFeatureRoutes(mux *http.ServeMux) {
 		changed, backup, err := setCargoFeature(s, "laravel-rust", "reverb")
 		if err != nil {
 			code := http.StatusInternalServerError
-			if strings.Contains(err.Error(), "by hand") {
+			if errors.Is(err, errCargoByHand) || errors.Is(err, errNoCargo) {
 				code = http.StatusConflict
 			}
 			fail(w, code, "%v", err)
