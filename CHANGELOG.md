@@ -10,6 +10,23 @@ to the version and date, then tag.
 
 ## [Unreleased]
 
+### Added
+
+- Laravel for Go and Laravel for Rust apps are found from the project folder
+  and served at `https://<name>.test` through their dev servers (`air` for Go,
+  `cargo run` for Rust), with `SERVER_PORT` and `SERVER_HOST` set by laman.
+- `laman install go` and `laman install rust`. Rust asks before installing
+  Microsoft's C++ Build Tools (3 to 6 GB, one admin prompt); `--yes` skips the
+  question.
+- `laman install laravel` installs the Laravel CLI, and `laman laravel` runs it.
+  Run the install again to update it; laman never updates it by itself.
+- `laman new <name> --go` and `--rust` start a Laravel for Go or Laravel for
+  Rust project on PostgreSQL, also from the dashboard's **New project**.
+- Reverb for Go and Rust apps, as a worker. Rust apps need the `reverb` cargo
+  feature, which the dashboard can add to `Cargo.toml` after backing it up.
+- The dashboard shows Go and Rust sites with their dev server, and the Go,
+  Rust and Laravel CLI toolchains.
+
 ## [0.1.8] - 2026-12-03
 
 ### Fixed

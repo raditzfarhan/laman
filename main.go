@@ -52,6 +52,7 @@ Usage:
   laman composer [args]           run Composer with that PHP (installs Composer on first use)
   laman ext [--php 8.4]           list PHP extensions; ext enable|disable|install|uninstall <name>
   laman new <name> [starter]      start a project: laravel, laravel-react|vue|livewire, wordpress, php, vite
+  laman new <name> --go|--rust    start a Laravel for Go or Laravel for Rust project (PostgreSQL)
   laman app [install|update|remove|open] <name>  web apps: dbzuper, adminer, phpmyadmin
   laman db                        open the default database app (https://db.test)
   laman xdebug on|off             turn Xdebug on/off for this folder's PHP (installs it once)
@@ -67,6 +68,7 @@ Usage:
   laman use node <22>             set the default Node (plain node/npm/npx in new terminals)
   laman node|npm|npx [args]       run with the project's Node (.nvmrc, else package.json engines, else the default)
   laman install bun               install bun, for projects that use it
+  laman install go [1.26]         install Go (newest stable when omitted)
   laman install rust [--yes]      install Rust (rustup) and check the C++ Build Tools it needs
   laman bun|bunx [args]           run laman's bun with the project's Node on PATH
   laman install laravel           install the Laravel CLI (newest release)
@@ -80,7 +82,7 @@ Usage:
   laman import laragon [--from dir]  bring Laragon's projects and databases into laman
   laman link [name] [path]        serve one folder outside your project folders (default: current dir)
   laman unlink <name>             remove a link
-  laman dev [start|stop|log] [site]  run a Node app's dev server behind its .test name
+  laman dev [start|stop|log] [site]  run a Node, Go or Rust app's dev server behind its .test name
   laman queue  on|off|restart|status|log [site]         run a Laravel site's queue worker
   laman reverb on|off|restart|status|log|env [site]  run a Laravel site's Reverb server
   laman proxy <name> <port>       serve <name>.test from a port (Docker, your own server)

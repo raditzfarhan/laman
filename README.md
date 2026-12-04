@@ -314,6 +314,27 @@ With Mailpit installed (`laman setup` does it), laman runs it next to PHP and Ma
 - **Queues:** the dashboard's **Queues** view shows the Laravel jobs of every site, whether it queues in Redis (`QUEUE_CONNECTION=redis`) or in its own database (`database`, Laravel's default). Only queues with something waiting, delayed, running or failed get a row, failures first; the other sites fold into **Idle**, **Not checked** (with the reason, e.g. a database on another server or no `jobs` table) and other drivers such as `sync`. **Show jobs** lists the jobs by class with their age and attempts, and failed ones with the first line of their error. **Clear** (two clicks, Redis queues only) deletes the waiting and delayed jobs. laman reads each site's `.env` the way Laravel does (`DB_CONNECTION`, `DB_QUEUE_CONNECTION`, `DB_QUEUE_TABLE`, `DB_*`; for Redis `REDIS_PREFIX`, else `APP_NAME`, and `REDIS_DB`) and only reads: MySQL/MariaDB, PostgreSQL and SQLite databases on this computer, through laman's default PHP, while the page is open.
 - **Where it comes from:** Redis has no official Windows build. laman uses [redis-windows](https://github.com/redis-windows/redis-windows), which builds current Redis with MSYS2 in public GitHub Actions, and checks it against the SHA-256 GitHub records. php.net publishes the phpredis builds without checksums, so laman relies on HTTPS from php.net for those.
 
+## Laravel for Go and Laravel for Rust
+
+laman also runs [Laravel for Go](https://go.laravel.com) and Laravel for Rust apps. It finds them from the project folder, runs them as dev servers (like the JavaScript apps above) and serves them at `https://<name>.test`.
+
+```
+laman install go                # Go, from go.dev
+laman install rust              # Rust (rustup), and a check for the C++ Build Tools
+laman install laravel           # the Laravel CLI
+laman new shop --go             # a Laravel for Go project, on PostgreSQL
+laman new shop --rust           # a Laravel for Rust project, on PostgreSQL
+laman laravel <args>            # run the Laravel CLI with laman's Node, Go and Rust on PATH
+```
+
+- **Go:** `laman install go` installs the newest stable Go, checked against the SHA-256 go.dev lists. It is not put on your PATH; laman's own commands find it.
+- **Rust:** `laman install rust` installs Rust with rustup. Rust on Windows also needs Microsoft's C++ Build Tools (the linker). If they are missing, laman asks before installing them. The download is 3 to 6 GB, and Microsoft's installer shows one admin prompt. Answer `N` to skip it, or pass `--yes` to skip the question.
+- **Laravel CLI:** `laman install laravel` installs the newest release. Run it again to update. laman never updates it by itself.
+- **New projects:** `laman new shop --go` or `--rust` makes the project, creates a PostgreSQL database named after it and points `.env` at it. These apps use PostgreSQL only. The dashboard's **New project** has Laravel for Go and Laravel for Rust too.
+- **The dev server is required:** these apps are not served from their folder. Start the dev server (`laman dev start shop`, or **Start** on Home) to get `https://shop.test`. laman sets `SERVER_PORT` and `SERVER_HOST` for it. Go apps run under `air`, so edits to your code show up after a moment. Rust apps run with `cargo run`, so restart them after a change. `laman dev stop shop` ends the whole process tree.
+- **Reverb:** it runs as a worker, like for PHP sites: `laman reverb on` and `laman reverb env`, or the switches on the site's page. For Go it runs `go run . reverb:start`, for Rust `cargo run --quiet -- reverb:start`. Rust apps need the cargo feature `reverb`. If it is missing, the dashboard offers to add it to `Cargo.toml`, with a backup of the file first.
+- **Mail:** stays on `log` for these apps. Neither framework has an SMTP mailer, so there is no Mailpit for them.
+
 ## Queue workers and Reverb
 
 laman can run a Laravel site's queue worker and its [Reverb](https://reverb.laravel.com) WebSocket server for you, kept alive in the background, with no terminal left open. Each is a switch per site, off until you turn it on.
@@ -432,7 +453,7 @@ The icon, tray mark and dashboard colours come from `../logo/kit` (see its `USAG
 | `laman php [args]` | Run the PHP CLI matching the site you are in, e.g. `laman php artisan migrate` |
 | `laman ext [--php 8.4]` | List PHP extensions; `laman ext enable\|disable\|install\|uninstall <name>` changes them (see [PHP extensions](#php-extensions)) |
 | `laman xdebug on\|off` | Turn Xdebug on or off for this folder's PHP (installs it the first time) |
-| `laman new <name> [starter]` | Start a project: `laravel` (default), `laravel-react\|vue\|livewire`, `wordpress`, `php`, `vite` (see [New projects](#new-projects)) |
+| `laman new <name> [starter]` | Start a project: `laravel` (default), `laravel-react\|vue\|livewire`, `wordpress`, `php`, `vite`; `--go` or `--rust` for Laravel for Go / Rust (see [New projects](#new-projects)) |
 | `laman app [install\|update\|remove\|open\|default] <name>` | Web apps: dbzuper, adminer, phpmyadmin (see [Apps](#apps)) |
 | `laman import laragon [--from dir] [--dry-run] [--yes] [--db a,b \| --no-db]` | Bring Laragon's projects and databases into laman (see [Import from Laragon](#import-from-laragon)) |
 | `laman db` | Open the default database app at `https://db.test` |
@@ -441,13 +462,15 @@ The icon, tray mark and dashboard colours come from `../logo/kit` (see its `USAG
 | `laman install redis` / `laman redis [args]` | Install Redis and phpredis; run `redis-cli` against it |
 | `laman share [site] [--as name] [--quick]` / `share stop [site]` / `share list` | Share a site on a public HTTPS link (see [Sharing a site](#sharing-a-site)) |
 | `laman share setup <domain> [--pattern {site}-dev]` / `share setup off` | Share on your own Cloudflare domain instead of random links |
-| `laman dev [start\|stop\|log] [site]` / `dev auto on\|off [site]` | Run a Node app's dev server behind its `.test` name (see [JavaScript apps](#javascript-apps-dev-servers)) |
+| `laman dev [start\|stop\|log] [site]` / `dev auto on\|off [site]` | Run a Node, Go or Rust app's dev server behind its `.test` name (see [JavaScript apps](#javascript-apps-dev-servers)) |
 | `laman queue on\|off\|restart\|status\|log [site]` | Run a Laravel site's queue worker in the background (see [Queue workers and Reverb](#queue-workers-and-reverb)) |
 | `laman reverb on\|off\|restart\|status\|log\|env [site]` | Run a Laravel site's Reverb server at `wss://<site>.test/app`; `env` sets up its `.env` |
 | `laman proxy <name> <port>` / `proxy remove <name>` / `proxy` | Serve `<name>.test` from a port on this computer |
 | `laman install node [22]` / `laman use node 22` | Install Node.js (newest LTS by default) and set the default behind plain `node`/`npm`/`npx` |
 | `laman node\|npm\|npx [args]` | Run with the project's Node: `.nvmrc` / `.node-version`, else `engines.node`, else the default |
 | `laman install bun` / `laman bun\|bunx [args]` | Install bun for projects that use it, and run it |
+| `laman install go [1.26]` / `laman install rust [--yes]` | Install Go or Rust, for Laravel for Go and Laravel for Rust (see [Laravel for Go and Laravel for Rust](#laravel-for-go-and-laravel-for-rust)) |
+| `laman install laravel` / `laman laravel [args]` | Install the Laravel CLI (rerun to update) and run it |
 | `laman start` / `stop` / `restart` / `status` | Control the background daemon |
 | `laman sites` | List sites, URLs and document roots |
 | `laman folders` / `folders add [path]` / `folders remove [path]` / `folders prefix <prefix> [path]` | Project folders: every folder inside one is a site (see [Project folders](#project-folders)) |
