@@ -444,20 +444,40 @@ button.env-val:disabled { opacity: 1; cursor: default; }
 .sect-head .sitefind[hidden] + .newbtn { margin-left: auto; }
 .newproj { padding: 14px 18px 16px; margin-bottom: 12px; }
 .newproj h3 { margin: 0 0 10px; font-size: 15px; font-weight: 600; }
-.newproj .nfields { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: end; }
-.newproj .nf { display: grid; gap: 4px; font-size: 12px; color: var(--muted); }
-.newproj .nf[hidden] { display: none; }
-.newproj .nname { flex: 1 1 200px; }
-.newproj .nname input { font: 14px var(--mono); color: var(--ink); background: var(--panel); border: 1px solid var(--field); border-radius: 7px; padding: 5px 10px; min-width: 0; }
+.newproj .nbody { display: grid; grid-template-columns: 200px 1fr; gap: 18px; }
+.newproj .nlist { display: flex; flex-direction: column; gap: 2px; align-self: start; padding-right: 14px; border-right: 1px solid var(--line); }
+.newproj .ngrp { margin: 12px 0 3px; padding: 0 10px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--faint); }
+.newproj .ngrp:first-child { margin-top: 0; }
+.newproj .nlist [role=radio] { text-align: left; border: 0; background: transparent; color: var(--ink); padding: 5px 10px; border-radius: 7px; }
+.newproj .nlist [role=radio]:hover:not([aria-checked=true]) { background: var(--bg); }
+.newproj [role=radio][aria-checked=true] { background: var(--accent); color: var(--accent-ink); }
+.newproj .nopts { display: grid; gap: 10px; align-content: start; min-width: 0; }
+.newproj .nrow { display: grid; grid-template-columns: 130px minmax(0, 1fr); align-items: center; gap: 4px 12px; }
+.newproj .nrow[hidden] { display: none; }
+.newproj .nlab { font-size: 13px; color: var(--muted); }
+.newproj .nrow > select, .newproj .nseg { justify-self: start; max-width: 100%; }
+.newproj .nseg { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 2px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--panel); }
+.newproj .nseg [role=radio] { border: 0; background: transparent; color: var(--muted); padding: 3px 10px; font-size: 13px; border-radius: 6px; }
+.newproj .nseg [role=radio]:hover:not([aria-checked=true]) { color: var(--ink); background: var(--bg); }
+.newproj .nseg [role=radio][aria-checked=true] { background: var(--accent); color: var(--accent-ink); }
+.newproj .nname input, .newproj #nusing { font: 14px var(--mono); color: var(--ink); background: var(--panel); border: 1px solid var(--field); border-radius: 7px; padding: 5px 10px; width: 100%; max-width: 320px; min-width: 0; box-sizing: border-box; }
 .newproj input:focus-visible, .newproj select:focus-visible { outline: 2px solid var(--genting); outline-offset: 1px; }
 .newproj input[aria-invalid=true] { border-color: var(--bad); }
-.newproj .naddr { margin: 10px 0 0; font-size: 13px; color: var(--muted); min-height: 1.5em; }
+.newproj .nfe { margin: 4px 0 0; font-size: 12px; color: var(--bad); }
+.newproj .nfe:empty { display: none; }
+.newproj .naddr { margin: 2px 0 0; font-size: 13px; color: var(--muted); min-height: 1.5em; }
 .newproj .naddr .mono { color: var(--ink); }
 .newproj .naddr.err { color: var(--bad); }
-.newproj .ntool { margin: 4px 0 0; font-size: 13px; color: var(--muted); }
+.newproj .ntool { margin: 0; font-size: 13px; color: var(--muted); }
+.newproj .ntool[hidden] { display: none; }
 .newproj .ntool .wk-env.warn { display: inline-flex; }
-.newproj .nacts { display: flex; align-items: center; gap: 14px; margin-top: 10px; flex-wrap: wrap; }
+.newproj .nacts { display: flex; align-items: center; gap: 14px; margin-top: 2px; flex-wrap: wrap; }
 .newproj .nacts .job { margin: 0; }
+@media (max-width: 720px) {
+  .newproj .nbody { grid-template-columns: 1fr; }
+  .newproj .nlist { padding: 0 0 12px; border-right: 0; border-bottom: 1px solid var(--line); }
+  .newproj .nrow { grid-template-columns: 1fr; }
+}
 
 /* ---- Project folders ---- */
 .folders-intro { margin: 0 0 12px; color: var(--muted); max-width: 72ch; }
@@ -813,33 +833,70 @@ body.down .view, body.down .notes { display: none; }
       <div class="sect-head sticky"><h2>Sites<span class="count-pill" id="sitecount"></span></h2><input id="sitefind" class="sitefind" type="search" placeholder="Find a site  ( / )" aria-label="Find a site by name or folder. Enter opens the first match." aria-keyshortcuts="/" spellcheck="false" autocomplete="off" hidden><button id="newbtn" class="newbtn" aria-expanded="false" aria-controls="newproj">New project</button></div>
       <form class="panel newproj" id="newproj" hidden aria-labelledby="newproj-title" novalidate>
         <h3 id="newproj-title">New project</h3>
-        <div class="nfields">
-          <label class="nf nname">Name
-            <input type="text" id="nname" required maxlength="50" spellcheck="false" autocomplete="off" placeholder="shop" aria-describedby="naddr">
-          </label>
-          <label class="nf">Starter
-            <select id="nstarter">
-              <option value="laravel">Laravel</option>
-              <option value="laravel-react">Laravel + React starter kit</option>
-              <option value="laravel-vue">Laravel + Vue starter kit</option>
-              <option value="laravel-livewire">Laravel + Livewire starter kit</option>
-              <option value="wordpress">WordPress</option>
-              <option value="php">Plain PHP</option>
-              <option value="vite">Vite (React + TypeScript)</option>
-              <option value="laravel-go">Laravel for Go</option>
-              <option value="laravel-rust">Laravel for Rust</option>
-            </select>
-          </label>
-          <label class="nf" id="ndbf">Database <select id="ndb"></select></label>
-          <label class="nf" id="nphpf">PHP <select id="nphp"></select></label>
-          <label class="nf" id="nfolderf">Folder <select id="nfolder"></select></label>
-        </div>
-        <p class="naddr" id="naddr" aria-live="polite"></p>
-        <p class="ntool" id="ntool" hidden aria-live="polite"></p>
-        <div class="nacts">
-          <button type="submit" class="primary" id="ncreate">Create</button>
-          <button type="button" class="linkish" id="ncancel">Cancel</button>
-          <span class="job" id="newjob" role="status"></span>
+        <div class="nbody">
+          <div class="nlist" id="nlist" role="radiogroup" aria-label="Starter">
+            <div class="ngrp" aria-hidden="true">PHP</div>
+            <button type="button" role="radio" aria-checked="false" tabindex="-1" data-v="laravel">Laravel</button>
+            <button type="button" role="radio" aria-checked="false" tabindex="-1" data-v="wordpress">WordPress</button>
+            <button type="button" role="radio" aria-checked="false" tabindex="-1" data-v="php">Plain PHP</button>
+            <div class="ngrp" aria-hidden="true">JavaScript</div>
+            <button type="button" role="radio" aria-checked="false" tabindex="-1" data-v="vite">Vite (React + TypeScript)</button>
+            <div class="ngrp" aria-hidden="true">Go</div>
+            <button type="button" role="radio" aria-checked="false" tabindex="-1" data-v="laravel-go">Laravel for Go</button>
+            <div class="ngrp" aria-hidden="true">Rust</div>
+            <button type="button" role="radio" aria-checked="false" tabindex="-1" data-v="laravel-rust">Laravel for Rust</button>
+          </div>
+          <div class="nopts">
+            <label class="nrow nname"><span class="nlab">Name</span>
+              <input type="text" id="nname" required maxlength="50" spellcheck="false" autocomplete="off" placeholder="shop" aria-describedby="naddr">
+            </label>
+            <div class="nrow" id="nkitf"><span class="nlab" id="nkitl">Starter kit</span>
+              <div class="nseg" role="radiogroup" aria-labelledby="nkitl" data-k="kit">
+                <button type="button" role="radio" data-v="">None</button><button type="button" role="radio" data-v="react">React</button><button type="button" role="radio" data-v="vue">Vue</button><button type="button" role="radio" data-v="svelte">Svelte</button><button type="button" role="radio" data-v="livewire">Livewire</button><button type="button" role="radio" data-v="community">Community</button>
+              </div>
+            </div>
+            <div class="nrow" id="nusingf"><label class="nlab" for="nusing">Package</label>
+              <div>
+                <input type="text" id="nusing" maxlength="100" spellcheck="false" autocomplete="off" placeholder="vendor/package" aria-describedby="nusinge">
+                <p class="nfe" id="nusinge"></p>
+              </div>
+            </div>
+            <div class="nrow" id="nauthf"><span class="nlab" id="nauthl">Login</span>
+              <div class="nseg" role="radiogroup" aria-labelledby="nauthl" data-k="auth">
+                <button type="button" role="radio" data-v="laravel">Laravel's own</button><button type="button" role="radio" data-v="workos">WorkOS</button><button type="button" role="radio" data-v="none">No login</button>
+              </div>
+            </div>
+            <div class="nrow" id="nteamsf"><span class="nlab" id="nteamsl">Teams</span>
+              <div class="nseg" role="radiogroup" aria-labelledby="nteamsl" data-k="teams">
+                <button type="button" role="radio" data-v="no">No</button><button type="button" role="radio" data-v="yes">Yes</button>
+              </div>
+            </div>
+            <div class="nrow" id="nlwf"><span class="nlab" id="nlwl">Livewire class components</span>
+              <div class="nseg" role="radiogroup" aria-labelledby="nlwl" data-k="livewireClass">
+                <button type="button" role="radio" data-v="no">No</button><button type="button" role="radio" data-v="yes">Yes</button>
+              </div>
+            </div>
+            <div class="nrow" id="ntestsf"><span class="nlab" id="ntestsl">Tests</span>
+              <div class="nseg" role="radiogroup" aria-labelledby="ntestsl" data-k="tests">
+                <button type="button" role="radio" data-v="pest">Pest</button><button type="button" role="radio" data-v="phpunit">PHPUnit</button>
+              </div>
+            </div>
+            <label class="nrow" id="ndbf"><span class="nlab">Database</span><select id="ndb"></select></label>
+            <label class="nrow" id="nphpf"><span class="nlab">PHP</span><select id="nphp"></select></label>
+            <div class="nrow" id="nboostf"><span class="nlab" id="nboostl">Laravel Boost</span>
+              <div class="nseg" role="radiogroup" aria-labelledby="nboostl" data-k="boost">
+                <button type="button" role="radio" data-v="yes">Yes</button><button type="button" role="radio" data-v="no">No</button>
+              </div>
+            </div>
+            <label class="nrow" id="nfolderf"><span class="nlab">Folder</span><select id="nfolder"></select></label>
+            <p class="naddr" id="naddr" aria-live="polite"></p>
+            <p class="ntool" id="ntool" hidden aria-live="polite"></p>
+            <div class="nacts">
+              <button type="submit" class="primary" id="ncreate">Create</button>
+              <button type="button" class="linkish" id="ncancel">Cancel</button>
+              <span class="job" id="newjob" role="status"></span>
+            </div>
+          </div>
         </div>
       </form>
       <div class="wkbar" id="wkbar" role="status" hidden></div>

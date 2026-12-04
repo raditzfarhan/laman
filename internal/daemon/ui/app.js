@@ -92,7 +92,9 @@ function focusPath(node) {
 }
 function render(force) {
   if (!status) return;
-  // Leave the tables alone while the user has a dropdown open.
+  // Leave the page alone while the user is in the New project form (only its
+  // job line updates) or has a dropdown open.
+  if ($("newproj").contains(document.activeElement)) { drawNew(); return; }
   if (document.activeElement?.tagName === "SELECT") return;
   const had = document.activeElement;
   const where = had && had !== document.body && $("main").contains(had) ? focusPath(had) : null;
@@ -2376,17 +2378,79 @@ const slug = (v) => v.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$
 
 // New project: a form above the sites list that runs `laman new` as the
 // background job. It is static markup, so polling redraws leave it alone;
-// its choices are filled in when it opens and when the starter changes.
-const LARAVEL = /^laravel(?!-go$|-rust$)/;  // the PHP starters
+// its choices live in newForm and are copied onto the markup, and the
+// selects are filled in when it opens and when the starter changes.
+const LARAVEL = /^laravel$/;                // the PHP Laravel starter, with the installer's choices
 const GORUST = /^laravel-(go|rust)$/;       // Laravel for Go / Rust: PostgreSQL only, no PHP
+const NEW_KITS = ["react", "vue", "svelte", "livewire"];
+const NEW_USING = /^[a-z0-9][a-z0-9_.-]*\/[a-z0-9][a-z0-9_.-]*$/; // a community kit's vendor/package
+// The choices and the values each may take; the first is the default.
+const NEW_CHOICES = {
+  starter: ["laravel", "wordpress", "php", "vite", "laravel-go", "laravel-rust"],
+  kit: ["", ...NEW_KITS, "community"],
+  auth: ["laravel", "workos", "none"],
+  teams: [false, true],
+  livewireClass: [false, true],
+  tests: ["pest", "phpunit"],
+  boost: ["yes", "no"],
+};
+const newDefaults = () => Object.fromEntries(Object.entries(NEW_CHOICES).map(([k, v]) => [k, v[0]]));
+const newForm = { ...newDefaults(), using: "" };
+// The last choices, saved on Create; anything no longer valid falls back to the default.
+function newRestore() {
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem("laman.newproj") || "{}") || {}; } catch { /* bad JSON or private window */ }
+  Object.assign(newForm, newDefaults(), { using: "" });
+  for (const [k, vals] of Object.entries(NEW_CHOICES)) if (vals.includes(saved[k])) newForm[k] = saved[k];
+  if (typeof saved.using === "string" && NEW_USING.test(saved.using)) newForm.using = saved.using;
+}
+function newSave() {
+  const { starter, kit, auth, teams, livewireClass, using, tests, boost } = newForm;
+  try { localStorage.setItem("laman.newproj", JSON.stringify({ starter, kit, auth, teams, livewireClass, using, tests, boost })); } catch { /* private window */ }
+}
+// A segment's data-v is a string; teams and livewireClass are booleans.
+const newSegVal = (k, v) => (typeof NEW_CHOICES[k][0] === "boolean" ? v === "yes" : v);
+const newSegStr = (k) => (typeof newForm[k] === "boolean" ? (newForm[k] ? "yes" : "no") : newForm[k]);
+// Copies newForm onto the list, the segments and the Laravel rows' visibility.
+function newSync() {
+  const mark = (group, v) => {
+    for (const b of group.querySelectorAll('[role="radio"]')) {
+      const on = b.dataset.v === v;
+      b.setAttribute("aria-checked", String(on));
+      b.tabIndex = on ? 0 : -1;
+    }
+  };
+  mark($("nlist"), newForm.starter);
+  for (const g of $("newproj").querySelectorAll(".nseg")) mark(g, newSegStr(g.dataset.k));
+  if ($("nusing").value !== newForm.using) $("nusing").value = newForm.using;
+  const lar = LARAVEL.test(newForm.starter), kitted = NEW_KITS.includes(newForm.kit);
+  for (const id of ["nkitf", "ntestsf", "nboostf"]) $(id).hidden = !lar;
+  $("nauthf").hidden = !lar || !kitted;
+  $("nteamsf").hidden = !lar || !kitted || newForm.auth === "none";
+  $("nlwf").hidden = !lar || newForm.kit !== "livewire";
+  $("nusingf").hidden = !lar || newForm.kit !== "community";
+}
+// The request's Laravel fields: only what the visible rows show.
+function newLaravelFields() {
+  const f = { kit: "", auth: "", teams: false, livewireClass: false, using: "", tests: "", boost: "" };
+  if (!LARAVEL.test(newForm.starter)) return f;
+  f.kit = NEW_KITS.includes(newForm.kit) ? newForm.kit : "";
+  f.tests = newForm.tests;
+  f.boost = newForm.boost;
+  if (!$("nauthf").hidden) f.auth = newForm.auth;
+  if (!$("nteamsf").hidden) f.teams = newForm.teams;
+  if (!$("nlwf").hidden) f.livewireClass = newForm.livewireClass;
+  if (!$("nusingf").hidden) f.using = newForm.using;
+  return f;
+}
 let newTool = null;      // /api/toolchain: {go, rust} facts, for the Go and Rust starters
 let newToolErr = false;  // /api/toolchain failed
 let newToolBusy = false; // the install button was clicked on this form
-const newToolFact = () => (GORUST.test($("nstarter").value) && newTool ? newTool[$("nstarter").value.slice(8)] : null);
+const newToolFact = () => (GORUST.test(newForm.starter) && newTool ? newTool[newForm.starter.slice(8)] : null);
 // Create is off while a job runs, and for a Go or Rust starter until its toolchain is OK.
 function newCreateState() {
   const tf = newToolFact();
-  $("ncreate").disabled = !!vers?.job?.running || (GORUST.test($("nstarter").value) && !(tf && tf.ok));
+  $("ncreate").disabled = !!vers?.job?.running || (GORUST.test(newForm.starter) && !(tf && tf.ok));
 }
 async function loadNewTool() {
   try { newTool = await api("GET", "/api/toolchain"); newToolErr = false; } catch { newTool = null; newToolErr = true; }
@@ -2394,7 +2458,7 @@ async function loadNewTool() {
 }
 // The line under the form for Go and Rust starters: the database they use, and the toolchain.
 function drawNewTool() {
-  const box = $("ntool"), starter = $("nstarter").value;
+  const box = $("ntool"), starter = newForm.starter;
   box.hidden = !GORUST.test(starter);
   newCreateState();
   if (box.hidden) return;
@@ -2420,10 +2484,11 @@ const serverReady = (kind) => {
   return !!(v && v.installed?.length && v.enabled);
 };
 function newOptions() {
-  const starter = $("nstarter").value;
+  newSync();
+  const starter = newForm.starter;
   const gr = GORUST.test(starter);
   if (gr) { newTool = null; newToolErr = false; loadNewTool(); } else drawNewTool();
-  newCreateState(); // right away: render() skips drawNew while this select has focus
+  newCreateState(); // right away: render() skips drawing while focus is in this form
   const fill = (sel, opts, keep) => {
     const was = keep ? sel.value : "";
     sel.replaceChildren(...opts.map(([value, text, off]) => el("option", { value, disabled: !!off }, text)));
@@ -2478,30 +2543,86 @@ function newAddress() {
     line.replaceChildren(el("span", { class: "mono" }, host), " is already a site.");
     return;
   }
-  const slow = LARAVEL.test($("nstarter").value) || GORUST.test($("nstarter").value) || $("nstarter").value === "vite";
+  const s = newForm.starter;
+  const slow = GORUST.test(s) ? ". The first build takes a few minutes."
+    : LARAVEL.test(s) ? ". The Laravel installer, Composer and npm take a minute or two."
+    : s === "vite" ? ". npm takes a minute or two." : ".";
   line.replaceChildren("Creates ", el("span", { class: "mono" }, `${tidy(folder.dir)}\\${name}`), " at ",
-    el("span", { class: "mono" }, siteURL(host).replace(/\/$/, "")), slow ? (GORUST.test($("nstarter").value) ? ". The first build takes a few minutes." : ". Composer and npm take a minute or two.") : ".");
+    el("span", { class: "mono" }, siteURL(host).replace(/\/$/, "")), slow);
+}
+// The community package: vendor/package, said under the field.
+function newUsingCheck() {
+  const box = $("nusing"), bad = !$("nusingf").hidden && !NEW_USING.test(newForm.using);
+  if (bad) box.setAttribute("aria-invalid", "true"); else box.removeAttribute("aria-invalid");
+  $("nusinge").textContent = !bad ? "" : newForm.using ? "Use vendor/package, in lowercase, e.g. acme/starter-kit." : "Type the kit's Composer package, e.g. acme/starter-kit.";
+  return !bad;
 }
 function openNew(on) {
   $("newproj").hidden = !on;
   $("newbtn").setAttribute("aria-expanded", String(on));
-  if (on) { newOptions(); $("nname").focus(); } else $("newbtn").focus();
+  if (on) {
+    newRestore();
+    $("nusing").removeAttribute("aria-invalid");
+    $("nusinge").textContent = "";
+    newOptions();
+    $("nname").focus();
+  } else $("newbtn").focus();
 }
 $("newbtn").addEventListener("click", () => openNew($("newproj").hidden));
 $("ncancel").addEventListener("click", () => openNew(false));
-$("newproj").addEventListener("keydown", (e) => { if (e.key === "Escape" && !newName) openNew(false); });
-$("nstarter").addEventListener("change", newOptions);
+// A radio in the starter list or a segment: pick it.
+function newPick(b) {
+  const g = b.closest('[role="radiogroup"]');
+  if (g === $("nlist")) {
+    if (newForm.starter === b.dataset.v) return;
+    newForm.starter = b.dataset.v;
+    newOptions();
+    return;
+  }
+  newForm[g.dataset.k] = newSegVal(g.dataset.k, b.dataset.v);
+  newSync();
+}
+$("newproj").addEventListener("click", (e) => {
+  const b = e.target.closest('[role="radio"]');
+  if (b && !newName) { newPick(b); b.focus(); }
+});
+$("newproj").addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !newName) { openNew(false); return; }
+  // Arrow keys move and select within the starter list (Up and Down) or a segment
+  // (all four); Home and End go to the ends. Only the selected radio is a tab stop.
+  const b = e.target.closest?.('[role="radio"]');
+  if (!b || newName || e.altKey || e.ctrlKey || e.metaKey) return;
+  const g = b.closest('[role="radiogroup"]'), list = g === $("nlist");
+  const back = ["ArrowUp", ...(list ? [] : ["ArrowLeft"])], fwd = ["ArrowDown", ...(list ? [] : ["ArrowRight"])];
+  const all = [...g.querySelectorAll('[role="radio"]')], i = all.indexOf(b);
+  let j = -1;
+  if (back.includes(e.key)) j = (i - 1 + all.length) % all.length;
+  else if (fwd.includes(e.key)) j = (i + 1) % all.length;
+  else if (e.key === "Home") j = 0;
+  else if (e.key === "End") j = all.length - 1;
+  if (j < 0) return;
+  e.preventDefault();
+  newPick(all[j]);
+  all[j].focus();
+});
 $("nfolder").addEventListener("change", newAddress);
 $("nname").addEventListener("input", newAddress);
+$("nusing").addEventListener("input", () => {
+  newForm.using = $("nusing").value.trim();
+  if ($("nusing").hasAttribute("aria-invalid")) newUsingCheck();
+});
 $("newproj").addEventListener("submit", (e) => {
   e.preventDefault();
   const name = $("nname").value.trim();
   if (!name || slug(name) !== name || $("nname").getAttribute("aria-invalid")) { newAddress(); $("nname").focus(); return; }
+  if (!newUsingCheck()) { $("nusing").focus(); return; }
   newName = name;
+  newSave();
   act(async () => {
     try {
-      vers.job = await api("POST", "/api/new", { name, starter: $("nstarter").value,
-        db: $("ndbf").hidden ? "" : $("ndb").value, php: $("nphpf").hidden ? "" : $("nphp").value, folder: $("nfolder").value });
+      vers.job = await api("POST", "/api/new", { name, starter: newForm.starter,
+        db: $("ndbf").hidden ? "" : $("ndb").value, php: $("nphpf").hidden ? "" : $("nphp").value, folder: $("nfolder").value,
+        ...newLaravelFields() });
     } catch (err) { newName = ""; throw err; }
   });
 });
@@ -3032,9 +3153,10 @@ function showView() {
     if (detail?.site.host !== siteHost()) { detail = null; detailErr = ""; }
     loadDetail();
   }
-  // render() leaves a focused dropdown alone so a poll doesn't close it;
+  // render() leaves a focused dropdown and the New project form alone so a poll
+  // doesn't close or reset them;
   // moving to another page must redraw anyway.
-  if (document.activeElement?.tagName === "SELECT") document.activeElement.blur();
+  if (document.activeElement?.tagName === "SELECT" || $("newproj").contains(document.activeElement)) document.activeElement.blur();
   render();
 }
 window.addEventListener("hashchange", () => { hostsPop = null; }); // before showView redraws
