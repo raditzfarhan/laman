@@ -66,6 +66,19 @@ func TestNewArgsLaravelChoices(t *testing.T) {
 	if !ok || !slices.Equal(got, []string{"new", "shop", "laravel", "--using", "acme/kit"}) {
 		t.Errorf("using = %q, %v", got, ok)
 	}
+	// Choices laman new refuses without the right kit are dropped.
+	got, ok = newArgs(cfg, newReq{Name: "shop", Starter: "laravel", Auth: "laravel", Teams: true})
+	if !ok || !slices.Equal(got, []string{"new", "shop", "laravel"}) {
+		t.Errorf("auth and teams without a kit = %q, %v", got, ok)
+	}
+	got, ok = newArgs(cfg, newReq{Name: "shop", Starter: "laravel", Using: "acme/kit", Auth: "workos", Teams: true})
+	if !ok || !slices.Equal(got, []string{"new", "shop", "laravel", "--using", "acme/kit"}) {
+		t.Errorf("auth and teams with --using = %q, %v", got, ok)
+	}
+	got, ok = newArgs(cfg, newReq{Name: "shop", Starter: "laravel", Kit: "vue", LivewireClass: true})
+	if !ok || !slices.Equal(got, []string{"new", "shop", "laravel", "--kit", "vue"}) {
+		t.Errorf("vue with livewire class components = %q, %v", got, ok)
+	}
 	bad := []newReq{
 		{Name: "shop", Starter: "laravel", Kit: "angular"},
 		{Name: "shop", Starter: "laravel", Using: "x; rm"},

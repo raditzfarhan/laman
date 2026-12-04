@@ -51,7 +51,7 @@ Usage:
   laman php [args]                run the PHP CLI matching the site you're in
   laman composer [args]           run Composer with that PHP (installs Composer on first use)
   laman ext [--php 8.4]           list PHP extensions; ext enable|disable|install|uninstall <name>
-  laman new <name> [starter]      start a project: laravel, laravel-react|vue|livewire, wordpress, php, vite
+  laman new <name> [starter]      start a project: laravel (--kit react|vue|svelte|livewire), laravel-go, laravel-rust, wordpress, php, vite
   laman new <name> --go|--rust    start a Laravel for Go or Laravel for Rust project (PostgreSQL)
   laman app [install|update|remove|open] <name>  web apps: dbzuper, adminer, phpmyadmin
   laman db                        open the default database app (https://db.test)

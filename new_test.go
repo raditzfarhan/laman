@@ -451,19 +451,26 @@ func laravelSetup(t *testing.T) (calls *[]string, sites string) {
 			t.Fatal(err)
 		}
 	}
-	oldCLI, oldDrop, oldRun, oldMiss, oldSync := laravelCLIFn, dropEmptyDBFn, daemonRunningFn, hostsMissingFn, syncHostsFn
+	oldCLI, oldDrop, oldLM, oldRun, oldMiss, oldSync := laravelCLIFn, dropEmptyDBFn, laravelMigrateFn, daemonRunningFn, hostsMissingFn, syncHostsFn
 	t.Cleanup(func() {
-		laravelCLIFn, dropEmptyDBFn, daemonRunningFn, hostsMissingFn, syncHostsFn = oldCLI, oldDrop, oldRun, oldMiss, oldSync
+		laravelCLIFn, dropEmptyDBFn, laravelMigrateFn, daemonRunningFn, hostsMissingFn, syncHostsFn = oldCLI, oldDrop, oldLM, oldRun, oldMiss, oldSync
 	})
 	laravelCLIFn = func() (string, error) {
 		*calls = append(*calls, "ensureCLI")
 		return "laravel.exe", nil
 	}
-	dropEmptyDBFn = func(_ *config.Config, kind, name string) error {
+	dropEmptyDBFn = func(_ *config.Config, kind, name string) (bool, error) {
 		*calls = append(*calls, "dropEmptyDB "+kind+" "+name)
+		return true, nil
+	}
+	laravelMigrateFn = func(r *runner, dir string) error {
+		*calls = append(*calls, "migrate laravel")
 		return nil
 	}
-	pickDBFn = func(*config.Config, *starter, string) (string, error) { return "mariadb", nil }
+	pickDBFn = func(*config.Config, *starter, string) (string, error) {
+		*calls = append(*calls, "pickDB")
+		return "mariadb", nil
+	}
 	daemonRunningFn = func() bool { return false }
 	hostsMissingFn = func([]string) []string { return nil }
 	syncHostsFn = func([]string, io.Writer) error {
@@ -495,14 +502,17 @@ func TestNewLaravelUsesInstaller(t *testing.T) {
 	if len(runs) != 1 || !slices.Equal(runs[0], laravelNewArgs("shop", "mariadb", o)) {
 		t.Errorf("installer runs = %q", runs)
 	}
-	if got := strings.Join(*calls, "|"); !strings.HasPrefix(got, "ensureCLI|createDB mariadb shop|installer") || strings.Count(got, "createDB") != 1 {
+	if got := strings.Join(*calls, "|"); got != "pickDB|ensureCLI|createDB mariadb shop|installer|migrate laravel" {
 		t.Errorf("calls = %s", got)
 	}
-	if want := filepath.Join(config.BinDir("composer-shim")); !slices.Contains(extra, want) {
+	if want := filepath.Join(config.BinDir("composer-shim"), "8.4.0"); !slices.Contains(extra, want) {
 		t.Errorf("extraPath %q lacks the composer shim %s", extra, want)
 	}
 	if !strings.Contains(out, "Running the Laravel installer; Composer and npm take several minutes…") {
 		t.Errorf("no installer line:\n%s", out)
+	}
+	if strings.Contains(out, "Kept the") {
+		t.Errorf("kept-database line on success:\n%s", out)
 	}
 	env, _ := os.ReadFile(filepath.Join(sites, "shop", ".env"))
 	if !strings.Contains(string(env), "APP_URL=https://shop.test") || !strings.Contains(string(env), "DB_DATABASE=shop") {
@@ -536,6 +546,37 @@ func TestNewLaravelFailedInstallerCleansUp(t *testing.T) {
 	if n != 1 {
 		t.Errorf("dropEmptyDB calls = %d (%v)", n, *calls)
 	}
+	if strings.Contains(err.Error(), "Kept the") {
+		t.Errorf("an empty database was dropped but reported kept: %v", err)
+	}
+}
+
+func TestNewLaravelFailedInstallerKeepsMigratedDB(t *testing.T) {
+	laravelSetup(t)
+	dropEmptyDBFn = func(*config.Config, string, string) (bool, error) { return false, nil }
+	laravelCLINew = func(r *runner, parent string, args []string) error {
+		return errors.New("laravel new shop: exit status 1")
+	}
+	var err error
+	out := captureStdout(t, func() { err = cmdNew([]string{"shop"}) })
+	want := "Kept the MariaDB database shop because the installer had already migrated it; drop it before trying again."
+	if err == nil || !strings.Contains(err.Error(), want) {
+		t.Fatalf("err = %v\n%s", err, out)
+	}
+	if !strings.Contains(out, "Running the Laravel installer; Composer takes a few minutes…") {
+		t.Errorf("no --no-node installer line:\n%s", out)
+	}
+}
+
+func TestNewLaravelDBCheckedBeforeTools(t *testing.T) {
+	calls, _ := laravelSetup(t)
+	checkDBFreeFn = func(*config.Config, string, string) error { return errors.New("MariaDB is not running") }
+	if err := cmdNew([]string{"shop"}); err == nil {
+		t.Fatal("cmdNew succeeded with the database server down")
+	}
+	if slices.Contains(*calls, "ensureCLI") {
+		t.Errorf("tools fetched before the database check: %v", *calls)
+	}
 }
 
 func TestNewLaravelSQLiteMakesNoDB(t *testing.T) {
@@ -554,12 +595,13 @@ func TestNewLaravelSQLiteMakesNoDB(t *testing.T) {
 
 func TestWriteComposerShim(t *testing.T) {
 	t.Setenv("LAMAN_HOME", t.TempDir())
-	for _, php := range []string{`C:\php\8.3\php.exe`, `C:\php\8.4\php.exe`} {
+	for _, v := range []string{"8.3.1", "8.4.0", "8.4.0"} {
+		php := `C:\php\` + v + `\php.exe`
 		dir, err := writeComposerShim(php, `C:\composer\composer.phar`)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if dir != config.BinDir("composer-shim") {
+		if dir != filepath.Join(config.BinDir("composer-shim"), v) {
 			t.Errorf("dir = %s", dir)
 		}
 		b, err := os.ReadFile(filepath.Join(dir, "composer.bat"))

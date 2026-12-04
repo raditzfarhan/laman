@@ -412,18 +412,6 @@ func cmdNew(args []string) error {
 		}
 	}
 
-	// Laravel: the installer, and a `composer` command for it to run.
-	if st.laravel() {
-		if _, err := laravelCLIFn(); err != nil {
-			return err
-		}
-		shim, err := composerShim(phpExe)
-		if err != nil {
-			return err
-		}
-		extraPath = append(extraPath, shim)
-	}
-
 	// Which database.
 	db := ""
 	if st.needsDB {
@@ -441,6 +429,18 @@ func cmdNew(args []string) error {
 		}
 	} else if o.db != "" {
 		return fmt.Errorf("the %s starter does not use a database; leave out --db", st.name)
+	}
+
+	// Laravel: the installer, and a `composer` command for it to run.
+	if st.laravel() {
+		if _, err := laravelCLIFn(); err != nil {
+			return err
+		}
+		shim, err := composerShim(phpExe)
+		if err != nil {
+			return err
+		}
+		extraPath = append(extraPath, shim)
 	}
 
 	log, err := openNewLog()
@@ -468,7 +468,11 @@ func cmdNew(args []string) error {
 			fmt.Fprintf(out, "Created the %s database %s\n", serverTitle(db), dbName(o.name))
 		}
 		// Without a terminal the installer prints only a closing line.
-		fmt.Fprintln(out, "Running the Laravel installer; Composer and npm take several minutes…")
+		if kitted {
+			fmt.Fprintln(out, "Running the Laravel installer; Composer and npm take several minutes…")
+		} else {
+			fmt.Fprintln(out, "Running the Laravel installer; Composer takes a few minutes…")
+		}
 		made = laravelCLINew(r, parent, laravelNewArgs(o.name, db, o))
 	case st.name == "wordpress":
 		_, made = install.WordPress(dest)
@@ -492,12 +496,15 @@ func cmdNew(args []string) error {
 		if rmErr := os.RemoveAll(dest); rmErr != nil && !errors.Is(rmErr, os.ErrNotExist) {
 			fmt.Fprintf(out, "Could not remove the half-made %s: %v\n", dest, rmErr)
 		}
+		kept := ""
 		if createdDB {
-			if err := dropEmptyDBFn(cfg, db, dbName(o.name)); err != nil {
-				fmt.Fprintf(out, "Could not drop the database %s: %v\n", dbName(o.name), err)
+			if dropped, err := dropEmptyDBFn(cfg, db, dbName(o.name)); err != nil {
+				kept = fmt.Sprintf("\nCould not drop the %s database %s (%v); drop it before trying again.", serverTitle(db), dbName(o.name), err)
+			} else if !dropped {
+				kept = fmt.Sprintf("\nKept the %s database %s because the installer had already migrated it; drop it before trying again.", serverTitle(db), dbName(o.name))
 			}
 		}
-		return fmt.Errorf("could not create %s: %v (full output in %s)", o.name, firstLine(made), log.Name())
+		return fmt.Errorf("could not create %s: %v (full output in %s)%s", o.name, firstLine(made), log.Name(), kept)
 	}
 
 	// From here on the project exists; a failed step is reported, not undone.
@@ -600,14 +607,15 @@ func pickDB(cfg *config.Config, st *starter, want string) (string, error) {
 
 // Seams, so tests never reach a database or run the Laravel CLI, go or cargo.
 var (
-	pickDBFn      = pickDB
-	checkDBFreeFn = checkDBFree
-	createDBFn    = createDB
-	migrateFn     = migrateGoRust
-	laravelCLINew = runLaravelCLINew
-	laravelCLIFn  = ensureLaravelCLI
-	dropEmptyDBFn = dropEmptyDB
-	goRustPrereqs = goRustTools
+	pickDBFn         = pickDB
+	checkDBFreeFn    = checkDBFree
+	createDBFn       = createDB
+	migrateFn        = migrateGoRust
+	laravelMigrateFn = migrateLaravel
+	laravelCLINew    = runLaravelCLINew
+	laravelCLIFn     = ensureLaravelCLI
+	dropEmptyDBFn    = dropEmptyDB
+	goRustPrereqs    = goRustTools
 
 	daemonRunningFn = client.Running
 	hostsMissingFn  = hosts.Missing
@@ -691,24 +699,27 @@ func createDB(cfg *config.Config, kind, name string) error {
 }
 
 // dropEmptyDB drops a database laman made for a project that failed, but
-// only while it has no tables: once the installer has migrated, it stays.
-func dropEmptyDB(cfg *config.Config, kind, name string) error {
+// only while it has no tables: once the installer has migrated, it stays
+// and dropped is false.
+func dropEmptyDB(cfg *config.Config, kind, name string) (dropped bool, err error) {
 	count, err := dbSQL(cfg, kind, "SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA='"+name+"'")
 	if kind == "postgres" {
 		count, err = dbSQLOn(cfg, kind, name, "SELECT COUNT(*) FROM pg_tables WHERE schemaname='public'")
 	}
 	if err != nil {
-		return err
+		return false, err
 	}
 	if count != "0" {
-		return nil
+		return false, nil
 	}
 	q := "DROP DATABASE `" + name + "`"
 	if kind == "postgres" {
 		q = `DROP DATABASE "` + name + `"`
 	}
-	_, err = dbSQL(cfg, kind, q)
-	return err
+	if _, err = dbSQL(cfg, kind, q); err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 // setupLaravel points a fresh Laravel app at laman: its address, mail to
@@ -737,7 +748,7 @@ func setupLaravel(cfg *config.Config, r *runner, dir, url, db, name string) []st
 		return append(notes, fmt.Sprintf("could not update .env: %v", err))
 	}
 	if db != "sqlite" {
-		if err := r.php(dir, "artisan", "migrate", "--force", "--no-interaction"); err != nil {
+		if err := laravelMigrateFn(r, dir); err != nil {
 			notes = append(notes, "the migrations failed; run `laman php artisan migrate` in the project")
 		} else {
 			os.Remove(filepath.Join(dir, "database", "database.sqlite"))
@@ -776,6 +787,10 @@ func migrateCmd(lang string) (string, []string) {
 		return "cargo", []string{"run", "--quiet", "--", "migrate"}
 	}
 	return "go", []string{"run", ".", "migrate"}
+}
+
+func migrateLaravel(r *runner, dir string) error {
+	return r.php(dir, "artisan", "migrate", "--force", "--no-interaction")
 }
 
 func migrateGoRust(r *runner, dir, lang string) error {
@@ -821,10 +836,12 @@ func composerShim(phpExe string) (string, error) {
 }
 
 // writeComposerShim writes composer.bat, which runs phar with phpExe, into
-// a folder of its own and returns that folder. It is written on every run,
-// since each project may use another PHP.
+// a folder for that PHP version and returns the folder. It is written on
+// every run, in case Composer was updated; one folder per PHP keeps two
+// runs with different PHPs from overwriting each other's shim.
 func writeComposerShim(phpExe, phar string) (string, error) {
-	dir := config.BinDir("composer-shim") // not under bin/composer, where folders are versions
+	// Not under bin/composer, where folders are Composer versions.
+	dir := filepath.Join(config.BinDir("composer-shim"), filepath.Base(filepath.Dir(phpExe)))
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
 	}

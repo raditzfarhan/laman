@@ -50,6 +50,14 @@ func newArgs(cfg *config.Config, q newReq) ([]string, bool) {
 			(q.Using != "" && !newUsing.MatchString(q.Using)) {
 			return nil, false
 		}
+		// laman new refuses --auth and --teams without a kit, and
+		// --livewire-class-components without livewire: drop stale ones.
+		if q.Kit == "" {
+			q.Auth, q.Teams = "", false
+		}
+		if q.Kit != "livewire" {
+			q.LivewireClass = false
+		}
 		if q.Kit != "" {
 			args = append(args, "--kit", q.Kit)
 		}
