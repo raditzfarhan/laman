@@ -552,8 +552,6 @@ func serviceOffMsg(kind string) string {
 	return kind + " is off"
 }
 
-// reverbPort returns the site's Reverb port, assigning and saving one on
-// first use.
 // waitPortClosed reports whether the port is (or within wait becomes) closed.
 func waitPortClosed(port int, wait time.Duration) bool {
 	deadline := time.Now().Add(wait)
@@ -566,6 +564,8 @@ func waitPortClosed(port int, wait time.Duration) bool {
 	return true
 }
 
+// reverbPort returns the site's Reverb port, assigning and saving one on
+// first use.
 func (d *daemon) reverbPort(name string) (int, error) {
 	d.mu.Lock()
 	p, ok := d.cfg.ReverbPorts[name]
