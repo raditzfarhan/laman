@@ -126,9 +126,10 @@ func TestDetectLaravelGoRequireBlock(t *testing.T) {
 
 func TestDetectLaravelRust(t *testing.T) {
 	for name, toml := range map[string]string{
-		"inline": "[package]\nname = \"app\"\n\n[dependencies]\nlaravel-rust = { version = \"0.1\", features = [\"database-postgres\"] }\n\n[profile.dev]\nopt-level = 1\n",
-		"plain":  "[dependencies]\nlaravel-rust = \"0.1\"\n",
-		"table":  "[dependencies.laravel-rust]\nversion = \"0.1\"\nfeatures = [\"redis\"]\n",
+		"inline":    "[package]\nname = \"app\"\n\n[dependencies]\nlaravel-rust = { version = \"0.1\", features = [\"database-postgres\"] }\n\n[profile.dev]\nopt-level = 1\n",
+		"plain":     "[dependencies]\nlaravel-rust = \"0.1\"\n",
+		"commented": "[dependencies] # the crates\nlaravel-rust = \"0.1\"\n",
+		"table":     "[dependencies.laravel-rust]\nversion = \"0.1\"\nfeatures = [\"redis\"]\n",
 	} {
 		dir := t.TempDir()
 		write(t, filepath.Join(dir, "Cargo.toml"), toml)

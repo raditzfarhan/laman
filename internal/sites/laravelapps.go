@@ -63,6 +63,9 @@ func LaravelRust(dir string) (version string, ok bool) {
 	for _, line := range strings.Split(string(b), "\n") {
 		line = strings.TrimSpace(line)
 		if strings.HasPrefix(line, "[") {
+			if i := strings.Index(line, "]"); i >= 0 { // drop a trailing comment
+				line = line[:i+1]
+			}
 			section = strings.TrimSpace(strings.Trim(line, "[] \t"))
 			if section == "dependencies.laravel-rust" {
 				ok = true
