@@ -233,3 +233,33 @@ func TestToolchainInstallBadName(t *testing.T) {
 		t.Errorf("status %d, want 400", rec.Code)
 	}
 }
+
+func TestToolchainRoutes(t *testing.T) {
+	oldGo, oldRust, oldBT := findGo, rustVersion, haveBuildTools
+	t.Cleanup(func() { findGo, rustVersion, haveBuildTools = oldGo, oldRust, oldBT })
+	findGo = func() (string, string) { return `C:\go\bin\go.exe`, "1.27.3" }
+	rustVersion = func() string { return "1.100.1" }
+	haveBuildTools = func() bool { return false }
+	d := &daemon{cfg: config.Default()}
+	mux := http.NewServeMux()
+	d.versionRoutes(mux)
+
+	rec := call(mux, "GET", "/api/toolchain", "")
+	var got map[string]*toolchainFact
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || rec.Code != 200 {
+		t.Fatalf("toolchain: %d %v %s", rec.Code, err, rec.Body)
+	}
+	if g := got["go"]; g == nil || !g.OK || g.Version != "1.27.3" {
+		t.Errorf("go = %+v", g)
+	}
+	if r := got["rust"]; r == nil || r.OK || r.Missing != "build-tools" {
+		t.Errorf("rust = %+v", r)
+	}
+
+	d.installJob.mu.Lock()
+	d.installJob.running = true
+	d.installJob.mu.Unlock()
+	if rec := call(mux, "POST", "/api/toolchain/install", `{"name":"go"}`); rec.Code != http.StatusConflict {
+		t.Errorf("install while a job runs: status %d, want 409", rec.Code)
+	}
+}

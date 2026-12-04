@@ -994,7 +994,7 @@ async function workerAction(host, kind, path, body, done) {
   lastAct = Date.now();
   try {
     const out = await api("POST", path, { site: host, ...body });
-    if (done) done(out);
+    if (done) await done(out); // a failure in done is reported below like the request's own
   } catch (e) { alertNote(e.message); }
   const { [key]: _, ...rest } = wkBusy;
   wkBusy = rest;
@@ -2310,10 +2310,11 @@ const slug = (v) => v.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$
 const LARAVEL = /^laravel(?!-go$|-rust$)/;  // the PHP starters
 const GORUST = /^laravel-(go|rust)$/;       // Laravel for Go / Rust: PostgreSQL only, no PHP
 let newTool = null;      // /api/toolchain: {go, rust} facts, for the Go and Rust starters
+let newToolErr = false;  // /api/toolchain failed
 let newToolBusy = false; // the install button was clicked on this form
 const newToolFact = () => (GORUST.test($("nstarter").value) && newTool ? newTool[$("nstarter").value.slice(8)] : null);
 async function loadNewTool() {
-  try { newTool = await api("GET", "/api/toolchain"); } catch { newTool = null; }
+  try { newTool = await api("GET", "/api/toolchain"); newToolErr = false; } catch { newTool = null; newToolErr = true; }
   drawNewTool();
 }
 // The line under the form for Go and Rust starters: the database they use, and the toolchain.
@@ -2324,6 +2325,8 @@ function drawNewTool() {
   const t = newToolFact(), busy = !!vers?.job?.running;
   const name = starter === "laravel-go" ? "Go" : "Rust";
   const kids = [el("span", {}, "Database: PostgreSQL. ")];
+  if (newToolErr) kids.push(el("span", { class: "wk-env warn" }, `Could not check ${name}; try again.`,
+    el("button", { type: "button", class: "inline", onclick: () => { newToolErr = false; loadNewTool(); } }, "Retry")));
   if (t && !t.ok) {
     kids.push(el("span", { class: "wk-env warn" },
       t.missing === "build-tools" ? "Laravel for Rust needs the Visual Studio Build Tools (C++)."
@@ -2343,7 +2346,7 @@ const serverReady = (kind) => {
 function newOptions() {
   const starter = $("nstarter").value;
   const gr = GORUST.test(starter);
-  if (gr) loadNewTool(); else drawNewTool();
+  if (gr) { newTool = null; newToolErr = false; loadNewTool(); } else drawNewTool();
   const fill = (sel, opts, keep) => {
     const was = keep ? sel.value : "";
     sel.replaceChildren(...opts.map(([value, text, off]) => el("option", { value, disabled: !!off }, text)));
@@ -2431,7 +2434,7 @@ function drawNew() {
   const job = vers.job;
   const mine = newName && (job.running || job.error || job.message);
   const tf = newToolFact();
-  $("ncreate").disabled = job.running || !!(tf && !tf.ok);
+  $("ncreate").disabled = job.running || (GORUST.test($("nstarter").value) && !(tf && tf.ok));
   // A job started or ended: the toolchain line redraws (its button) or reads the toolchain again.
   const wasBusy = $("ntool").dataset.busy === "1";
   $("ntool").dataset.busy = job.running ? "1" : "";
