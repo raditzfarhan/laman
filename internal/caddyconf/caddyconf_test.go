@@ -287,3 +287,63 @@ func TestNoticeGoStarting(t *testing.T) {
 		t.Error("Rust notice lacks the several-minutes sentence")
 	}
 }
+
+func TestGoSiteProxiesToLoopbackV4(t *testing.T) {
+	in := input()
+	in.Sites = []sites.Site{
+		{Name: "shop", Host: "shop.test", Kind: sites.KindGo, Path: `C:\Sites\shop`, Root: `C:\Sites\shop`},
+		{Name: "web", Host: "web.test", Kind: sites.KindNode, Path: `C:\Sites\web`, Root: `C:\Sites\web`},
+	}
+	in.DevPorts = map[string]int{"shop.test": 3150, "web.test": 3151}
+	out := Render(in)
+	if !strings.Contains(out, "reverse_proxy 127.0.0.1:3150") {
+		t.Errorf("Go site should proxy to 127.0.0.1:3150:\n%s", out)
+	}
+	if !strings.Contains(out, "reverse_proxy localhost:3151") {
+		t.Errorf("Node site should still proxy to localhost:3151:\n%s", out)
+	}
+	if _, err := Adapt(out); err != nil {
+		t.Fatalf("adapt: %v\n%s", err, out)
+	}
+}
+
+func TestGoSiteReverbRoute(t *testing.T) {
+	in := input()
+	in.Sites = []sites.Site{{Name: "shop", Host: "shop.test", Kind: sites.KindGo, Path: `C:\Sites\shop`, Root: `C:\Sites\shop`}}
+	matcher := "@reverb path /app /app/* /apps/*"
+	route := "reverse_proxy @reverb 127.0.0.1:8090"
+	httpBlock := func(out string) string {
+		b := out[strings.Index(out, "http://shop.test:80 {"):]
+		return b[:strings.Index(b, "\n}\n")]
+	}
+
+	in.DevPorts = map[string]int{"shop.test": 3150}
+	in.ReverbPorts = map[string]int{"shop.test": 8090}
+	b := httpBlock(Render(in))
+	r, d := strings.Index(b, route), strings.Index(b, "reverse_proxy 127.0.0.1:3150")
+	if !strings.Contains(b, matcher) || r < 0 || d < 0 || r > d {
+		t.Errorf("reverb route missing or after the dev-server proxy:\n%s", b)
+	}
+
+	in.DevPorts = nil
+	b = httpBlock(Render(in))
+	if !strings.Contains(b, matcher) || !strings.Contains(b, route) || !strings.Contains(b, "status 503") {
+		t.Errorf("no dev port: want the reverb route and the 503 notice:\n%s", b)
+	}
+	// The notice rewrites every path; Caddy runs rewrite before reverse_proxy,
+	// so the /app route must be a separate handle that rewrite cannot reach.
+	js, err := Adapt(Render(in))
+	if err != nil {
+		t.Fatalf("adapt: %v", err)
+	}
+	s := string(js)
+	if r, rw := strings.Index(s, `"reverse_proxy"`), strings.Index(s, `"rewrite"`); r < 0 || rw < 0 || r > rw {
+		t.Errorf("adapted: reverb reverse_proxy must come before the notice rewrite (r=%d rw=%d)", r, rw)
+	}
+
+	in.DevPorts = map[string]int{"shop.test": 3150}
+	in.ReverbPorts = nil
+	if b := httpBlock(Render(in)); strings.Contains(b, "@reverb") {
+		t.Errorf("no reverb port: route should be absent:\n%s", b)
+	}
+}

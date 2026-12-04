@@ -163,9 +163,35 @@ func Render(in Input) string {
 				proxy(s, s.Proxy)
 				return
 			case sites.KindNode, sites.KindGo, sites.KindRust:
+				// Go and Rust apps serve Reverb's websocket paths too.
+				reverbPort, hasReverb := in.ReverbPorts[s.Host]
+				hasReverb = hasReverb && reverb && s.Kind != sites.KindNode
+				_, hasDev := in.DevPorts[s.Host]
+				if hasReverb {
+					w("\t@reverb path /app /app/* /apps/*")
+				}
+				switch {
+				case hasReverb && !hasDev:
+					// The notice rewrites every path, and Caddy runs rewrite
+					// before reverse_proxy, so /app is kept apart with handle.
+					w("\thandle @reverb {")
+					w("\t\treverse_proxy @reverb 127.0.0.1:%d", reverbPort)
+					w("\t}")
+					w("\thandle {")
+					notice(s, "503")
+					w("\t}")
+					return
+				case hasReverb:
+					w("\treverse_proxy @reverb 127.0.0.1:%d", reverbPort)
+				}
 				if port, ok := in.DevPorts[s.Host]; ok {
-					// localhost, not 127.0.0.1: Node often listens on ::1 only.
-					proxy(s, fmt.Sprintf("localhost:%d", port))
+					if s.Kind == sites.KindNode {
+						// localhost, not 127.0.0.1: Node often listens on ::1 only.
+						proxy(s, fmt.Sprintf("localhost:%d", port))
+					} else {
+						// Go and Rust bind IPv4 (SERVER_HOST).
+						proxy(s, fmt.Sprintf("127.0.0.1:%d", port))
+					}
 				} else {
 					notice(s, "503")
 				}
