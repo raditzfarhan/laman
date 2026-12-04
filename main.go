@@ -331,10 +331,14 @@ func cmdInstall(args []string) error {
 		if _, err = install.Bun(); err == nil {
 			fmt.Println("Dev servers of bun projects use it now; `laman bun` runs it here.")
 		}
+	case "go", "golang":
+		if _, err = install.Go(want); err == nil {
+			err = ensureGoPath()
+		}
 	case "nginx", "caddy":
 		fmt.Println("Nothing to install: laman has Caddy built in as its web server.")
 	default:
-		return fmt.Errorf("unknown component %q (php, mariadb, postgres, node, bun, composer, mailpit, redis)", args[0])
+		return fmt.Errorf("unknown component %q (php, mariadb, postgres, node, bun, go, composer, mailpit, redis)", args[0])
 	}
 	return err
 }
@@ -343,7 +347,7 @@ func cmdVersions() {
 	cfg, _ := config.Load()
 	simple, _ := caddy.Version()
 	fmt.Printf("%-8s * %s (built in)\n", "caddy", simple)
-	for _, kind := range []string{"php", "node", "mariadb", "postgres", "redis", "composer", "mailpit"} {
+	for _, kind := range []string{"php", "node", "go", "mariadb", "postgres", "redis", "composer", "mailpit"} {
 		list := config.Installed(kind)
 		if len(list) == 0 {
 			fmt.Printf("%-8s (none)\n", kind)
