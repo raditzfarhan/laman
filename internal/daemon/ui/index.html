@@ -149,6 +149,24 @@ body:not(.down) .hero.live .cursor { animation: blink 1.06s steps(1) infinite; }
 .site .icon.more svg, .sd .icon.more svg { width: 14px; height: 14px; }
 .site .icon.on, .site .icon.on:disabled, .sd .icon.on, .sd .icon.on:disabled { color: var(--genting); opacity: 1; cursor: default; }
 .site .icon.busy svg, .sd .icon.busy svg { animation: spin .8s linear infinite; }
+/* Open, when the site is missing from the hosts file: an amber dot, and a popover offering to add it */
+.openwrap { position: relative; display: inline-flex; }
+.openwrap > button { position: relative; }
+.hostsmiss { position: absolute; top: 3px; right: 3px; width: 7px; height: 7px; border-radius: 50%; background: var(--warn); box-shadow: 0 0 0 2px var(--panel); pointer-events: none; }
+.hostspop { position: absolute; top: calc(100% + 6px); right: 0; z-index: 20; width: max-content; max-width: 300px; padding: 12px 14px; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 8px 24px rgba(10, 18, 36, .14), 0 1px 3px rgba(10, 18, 36, .08); font-size: 13px; font-weight: 400; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+.hostspop p { margin: 0 0 10px; }
+.hostspop p:last-child { margin-bottom: 0; }
+.hostspop div > a { color: var(--ink); font-weight: 600; }
+.hostspop-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.hostspop-acts button { padding: 4px 12px; font-size: 13px; }
+.hostspop .hint { color: var(--muted); }
+.hostspop .err { margin: 10px 0 0; color: var(--bad); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .hostspop { box-shadow: 0 8px 24px rgba(0, 0, 0, .45); } }
+:root[data-theme="dark"] .hostspop { box-shadow: 0 8px 24px rgba(0, 0, 0, .45); }
+/* A running dev server's port: a link straight to it */
+.portlink { color: inherit; text-decoration: none; border-radius: 3px; }
+.portlink:hover { text-decoration: underline; }
+.portlink:focus-visible { outline: 2px solid var(--genting); outline-offset: 2px; }
 .site .sharegrp, .sd .sharegrp { display: inline-flex; align-items: center; }
 .site .phpfit, .impphp .phpfit { display: inline-flex; align-items: center; gap: 8px; color: var(--warn); font-size: 13px; }
 .site .fitmark, .impphp .fitmark { display: inline-grid; place-items: center; width: 18px; height: 18px; flex: none; border-radius: 50%; background: var(--warn-bg); color: var(--warn); font-weight: 700; font-size: 12px; cursor: default; }

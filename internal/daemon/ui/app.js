@@ -66,6 +66,13 @@ const shortPath = (p) => {
   return parts.length > 5 ? [parts[0], "…", ...parts.slice(-3)].join("\\") : p;
 };
 
+// The hosts job runs `laman hosts`, which raises the Windows admin prompt.
+// Returns that job while it is the current one, else null.
+function hostsJobOf() {
+  const job = vers?.job || {};
+  return /hosts file/.test(job.message || "") || (job.error && /hosts|elevation|admin/i.test(job.error)) ? job : null;
+}
+
 function siteURL(host) {
   const https = status.httpsPort > 0 && status.httpsTrusted;
   const port = https ? status.httpsPort : status.httpPort;
@@ -115,9 +122,8 @@ function draw(force) {
   // Standing notes (hosts, HTTPS, port clashes) live on Home; messages
   // from actions show wherever you are.
   const onHome = currentView() === "home";
-  // The hosts job runs `laman hosts`, which raises the Windows admin prompt.
   const job = vers?.job || {};
-  const hostsJob = /hosts file/.test(job.message || "") || (job.error && /hosts|elevation|admin/i.test(job.error));
+  const hostsJob = !!hostsJobOf();
   const up = status.update || {};
   if (changed("ver", [up, checkingUpdate])) {
     const v = $("ver");
@@ -178,7 +184,7 @@ function draw(force) {
   const devShape = (status.dev || []).map(({ uptime, ...rest }) => rest);
   if (!(status.workers || []).length) workersOnly = false; // before drawing: "Show" with none left would list nothing
   if (changed("sites", [ownSites, status.php, installed, status.httpsPort, status.httpsTrusted, status.httpPort, shares, opening, copied, shareOpts,
-    status.shareDomain, shareCfg?.pattern, status.folders, status.editor, siteQuery(), [...folded], devShape, status.devAuto, [...devOpen], devBusy, devAsk, flashSite, status.workers, workersOnly])) renderSites(ownSites, installed, shares);
+    status.shareDomain, shareCfg?.pattern, status.folders, status.editor, siteQuery(), [...folded], devShape, status.devAuto, [...devOpen], devBusy, devAsk, flashSite, status.workers, workersOnly, hostsPopKey()])) renderSites(ownSites, installed, shares);
   if (changed("wkbar", [status.workers, workersOnly, stopAllAsk, stopAllBusy])) renderWorkerBar();
   const wks = status.workers || [];
   const wkBadge = $("nav-wk");
@@ -202,7 +208,7 @@ function draw(force) {
     const qn = (k) => qrows.reduce((n, q) => n + (q[k] || 0), 0);
     const qsum = [qn("waiting") + qn("delayed"), qn("failed")];
     if (changed("site", [host, parseSiteHash(location.hash).tab, detailShape(detail), detailErr, wkBusy, [...wkOpen], [...cargoAsk], status.sites.find((x) => x.host === host), status.php, installed, shares, opening, copied, shareOpts,
-      status.shareDomain, status.editor, devShape.find((x) => x.host === host), devBusy[host], qsum, vers?.job, status.mailUrl, status.httpsTrusted, status.httpsPort, status.httpPort]))
+      status.shareDomain, status.editor, devShape.find((x) => x.host === host), devBusy[host], qsum, vers?.job, status.mailUrl, status.httpsTrusted, status.httpsPort, status.httpPort, hostsPopKey()]))
       renderSiteDetail(installed, shares, qrows);
     // Worker uptimes and logs change every poll: updated in place.
     const wk = detail?.workers;
@@ -235,7 +241,7 @@ function draw(force) {
   if (vers && changed("versions", [vers, avail, pending])) renderVersions();
   drawNew();
   if (editors && changed("editors", [editors, status.editor])) renderEditors();
-  if (apps && changed("apps", [apps, removing, status.httpsPort, status.httpsTrusted, status.httpPort])) renderApps();
+  if (apps && changed("apps", [apps, removing, status.httpsPort, status.httpsTrusted, status.httpPort, hostsPopKey()])) renderApps();
   if (shareCfg && changed("sharing", [shareCfg, shareEditing])) renderSharing();
   if (queues && changed("queues", [queues, [...openQueues], queueJobs, clearing, [...othersOpen], $("qfind").value])) renderQueues();
   if (exts && changed("exts", [exts, $("extfilter").value, vers?.versions.find((v) => v.kind === "php")?.installed])) renderExts();
@@ -441,7 +447,6 @@ const brandIcon = (name) => BRAND_ICONS[name] ? svg(BRAND_ICONS[name], 'fill="cu
 
 // The end of a row, one icon toolbar: share, folder, editor | open.
 function rowEnds(s, open = true, share = null) {
-  const url = siteURL(s.host);
   return el("span", { class: "ends" },
     share,
     s.path ? el("button", { class: "icon", title: `Open ${tidy(s.path)} in Explorer`, "aria-label": `Open ${s.host}'s folder`,
@@ -452,8 +457,73 @@ function rowEnds(s, open = true, share = null) {
         alertNote(`Opening ${s.name} in ${status.editor}…`, "note info");
       }) }, icon("code")) : null,
     open ? el("span", { class: "sep", "aria-hidden": "true" }) : null,
-    open ? el("a", { class: "icon open", href: url, target: "_blank", rel: "noopener", title: `Open ${s.host}`, "aria-label": `Open ${s.host}` }, icon("open")) : null);
+    open ? openLink(s.host, { class: "icon open", title: `Open ${s.host}`, "aria-label": `Open ${s.host}` }, icon("open")) : null);
 }
+
+// Open buttons: a plain link, unless the site is missing from the hosts
+// file; then a button with an amber dot that opens a popover offering to
+// add it. The popover's state lives here because every poll redraws.
+let hostsPop = null;   // host whose popover is open
+let hostsPopFrom = ""; // id of the Open button that opened it
+const hostMissing = (host) => (status.missingHosts || []).includes(host);
+// What the Open buttons draw from, for the sections' redraw checks.
+const hostsPopKey = () => [status.missingHosts, hostsPop, hostsPopFrom, hostsJobOf()];
+
+function openLink(host, attrs, ...children) {
+  const missing = hostMissing(host);
+  const id = attrs.id || `open-${host}`;
+  if (!missing && hostsPop !== host) return el("a", { ...attrs, href: siteURL(host), target: "_blank", rel: "noopener" }, ...children);
+  const shown = hostsPop === host && hostsPopFrom === id;
+  const label = attrs["aria-label"];
+  return el("span", { class: "openwrap" },
+    el("button", { ...attrs, type: "button", id, "data-hostspop": "",
+      title: missing ? `${host} isn't in the hosts file yet` : attrs.title,
+      "aria-label": label && missing ? `${label} (not in the hosts file)` : label,
+      "aria-haspopup": "dialog", "aria-expanded": shown ? "true" : "false", "aria-controls": shown ? `${id}-pop` : undefined,
+      onclick: () => { hostsPop = shown ? null : host; hostsPopFrom = id; render(true); } },
+      ...children, missing ? el("span", { class: "hostsmiss", "aria-hidden": "true" }) : null),
+    shown ? hostsPopover(host, id) : null);
+}
+
+function hostsPopover(host, id = `open-${host}`) {
+  if (hostsPop !== host) return null;
+  const job = hostsJobOf() || {};
+  const busy = !!job.running;
+  // Done: the link sits where the button sat (second child, first inside),
+  // so a redraw moves focus from the button to it.
+  const body = !hostMissing(host) && !busy
+    ? [el("p", {}, "Added."), el("div", {}, el("a", { href: siteURL(host), target: "_blank", rel: "noopener" }, `Open ${host}`))]
+    : [el("p", {}, `${host} isn't in the hosts file yet, so the browser can't find it.`),
+      el("div", { class: "hostspop-acts" },
+        el("button", { type: "button", class: "primary", disabled: busy || !!vers?.job?.running,
+          onclick: () => act(() => api("POST", "/api/hosts/sync")) }, busy ? "Approve the Windows prompt…" : "Add to hosts file"),
+        el("span", { class: "hint" }, "Windows asks once")),
+      job.error ? el("p", { class: "err" }, job.error) : null];
+  return el("div", { class: "hostspop", id: `${id}-pop`, role: "dialog", "aria-label": `${host} is not in the hosts file` }, body);
+}
+
+function closeHostsPop(refocus) {
+  const from = hostsPopFrom;
+  hostsPop = null;
+  render(true);
+  if (refocus) $(from)?.focus();
+}
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape" || !hostsPop || e.defaultPrevented) return;
+  e.preventDefault();
+  closeHostsPop(true);
+});
+// A click elsewhere closes it; focus goes back to the Open button unless
+// the click landed on another control.
+document.addEventListener("click", (e) => {
+  if (!hostsPop || e.target.closest?.(".hostspop, [data-hostspop]")) return;
+  closeHostsPop(!e.target.closest?.("a, button, input, select, textarea, label, [tabindex]:not([tabindex='-1'])"));
+});
+
+// A running dev server's port, as a link straight to it (past Caddy).
+const portLink = (port, text = `:${port}`) => el("a", { class: "portlink", href: `http://localhost:${port}`, target: "_blank", rel: "noopener", title: "Open the dev server directly" }, text);
+const devLabel = (d) => d.state === "running" && d.port ? ["running · ", portLink(d.port)]
+  : { running: "running", starting: "starting…", crashed: "crashed", stopped: "stopped" }[d.state] || d.state;
 
 // The PHP-fit warning for a site whose composer.json rules out the PHP it
 // runs on: a mark with the reason, and the one action that fixes it (use an
@@ -543,7 +613,7 @@ function nodeRow(s, shares) {
   const sh = shares.find((x) => x.host === s.host);
   const url = siteURL(s.host);
   const open = devOpen.has(s.host);
-  const label = { running: `running · :${d.port}`, starting: "starting…", crashed: "crashed", stopped: "stopped" }[d.state] || d.state;
+  const label = devLabel(d);
   const asked = devAsk === s.name;
   return el("div", { class: "site node" + (asked || flashSite === s.name ? " flash" : ""), id: `site-${s.name}` },
     el("div", { class: "who" },
@@ -571,7 +641,7 @@ function nodeRow(s, shares) {
           el("input", { type: "checkbox", checked: !!(status.devAuto || {})[s.name],
             onchange: (e) => act(() => api("POST", "/api/dev/auto", { site: s.host, on: e.target.checked })) }),
           "Start with laman"),
-        el("span", { class: "fine" }, el("code", {}, s.devCmd), d.port ? ` on port ${d.port}` : ""))) : null,
+        el("span", { class: "fine" }, el("code", {}, s.devCmd), d.port ? [" on port ", d.state === "running" ? portLink(d.port, String(d.port)) : d.port] : ""))) : null,
     shareBlock(s, sh));
 }
 
@@ -769,7 +839,7 @@ function renderSiteDetail(installed, shares, qrows) {
   const head = el("div", { class: "view-head" },
     el("div", {}, back, el("h1", { id: "site-title" }, s.host), el("p", { class: "mono sd-path", title: s.path }, tidy(s.path))),
     el("div", { class: "tools sd-tools" },
-      el("a", { class: "btn primary", href: url, target: "_blank", rel: "noopener" }, icon("open"), "Open site"),
+      openLink(s.host, { class: "btn primary", id: `opensite-${s.host}` }, icon("open"), "Open site"),
       rowEnds(s, false, shareGroup(s, sh, hasDevServer(s) && dev.state !== "running"))));
 
   const size = detail.size;
@@ -782,7 +852,7 @@ function renderSiteDetail(installed, shares, qrows) {
   if (hasDevServer(s) && s.devCmd) {
     const up = dev.state === "running" || dev.state === "starting";
     devBox = el("div", { class: "sd-dev" },
-      el("span", { class: `devstate ${dev.state}` }, { running: `running · :${dev.port}`, starting: "starting…", crashed: "crashed", stopped: "stopped" }[dev.state] || dev.state),
+      el("span", { class: `devstate ${dev.state}` }, devLabel(dev)),
       el("button", { class: up ? "" : "primary", disabled: !!devBusy[s.host], title: up ? "Stop the dev server" : `Run ${s.devCmd}`,
         onclick: () => devAction(s.host, up ? "/api/dev/stop" : "/api/dev/start") }, devBusy[s.host] ? "…" : up ? "Stop" : "Start"));
   }
@@ -1915,7 +1985,7 @@ function renderApps() {
     if (!a.installed) {
       actions.push(el("button", { class: "primary", disabled: busy, onclick: () => act(() => api("POST", "/api/apps/install", { name: a.name })) }, "Install"));
     } else {
-      actions.push(el("a", { class: "btn primary", href: siteURL(host(a.name)), target: "_blank", rel: "noopener" }, "Open ↗"));
+      actions.push(openLink(host(a.name), { class: "btn primary", id: `openapp-${host(a.name)}` }, "Open ↗"));
       if (a.latest && a.latest !== a.installed) {
         actions.push(el("button", { disabled: busy, onclick: () => act(() => api("POST", "/api/apps/update", { name: a.name })) }, `Update to ${a.latest}`));
       }
@@ -2967,6 +3037,7 @@ function showView() {
   if (document.activeElement?.tagName === "SELECT") document.activeElement.blur();
   render();
 }
+window.addEventListener("hashchange", () => { hostsPop = null; }); // before showView redraws
 window.addEventListener("hashchange", showView);
 
 // Add-on servers can be turned off; caddy and the PHP workers are laman.
