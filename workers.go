@@ -64,7 +64,7 @@ func cmdWorker(kind string, args []string) error {
 	if name != "" {
 		rest = []string{name}
 	}
-	s, err := laravelSite(cfg, rest)
+	s, err := workerSite(cfg, kind, rest)
 	if err != nil {
 		return err
 	}
@@ -75,6 +75,15 @@ func cmdWorker(kind string, args []string) error {
 	base := "/api/workers/" + kind
 	switch action {
 	case "on", "off":
+		if kind == "reverb" && action == "on" {
+			_, r, err := siteWorkers(s.Host)
+			if err != nil {
+				return err
+			}
+			if msg := rustNeedsReverbFeature(s, r); msg != "" {
+				return errors.New(msg)
+			}
+		}
 		b, err := client.Do("POST", base+"/switch", map[string]any{"site": s.Host, "on": action == "on"})
 		if err != nil {
 			return err
@@ -229,8 +238,11 @@ func workerStatus(kind, label string, s sites.Site) error {
 	}
 	if !r.On {
 		fmt.Printf("%s's %s is off.\n", s.Host, label)
-		if r.NeedsInstall {
+		if r.NeedsInstall && s.Kind != sites.KindGo && s.Kind != sites.KindRust {
 			fmt.Println("Run php artisan reverb:install first.")
+		}
+		if msg := rustNeedsReverbFeature(s, r); msg != "" {
+			fmt.Println(msg)
 		}
 		return nil
 	}
@@ -263,8 +275,10 @@ func reverbAddress(host string) {
 	envHint(r)
 }
 
-// laravelSite is nodeSite for any site whose folder has an artisan file.
-func laravelSite(cfg *config.Config, args []string) (sites.Site, error) {
+// workerSite is nodeSite for the site a queue or Reverb command names: a
+// Reverb server runs for a PHP Laravel app (artisan file) and for a Laravel
+// Go or Rust app (by kind); a queue worker only for artisan.
+func workerSite(cfg *config.Config, kind string, args []string) (sites.Site, error) {
 	name := ""
 	if len(args) == 1 {
 		name = args[0]
@@ -273,8 +287,25 @@ func laravelSite(cfg *config.Config, args []string) (sites.Site, error) {
 	if err != nil {
 		return s, err
 	}
-	if _, err := os.Stat(filepath.Join(s.Path, "artisan")); err != nil {
-		return s, fmt.Errorf("%s is not a Laravel app (no artisan file in %s)", s.Host, s.Path)
+	return s, checkWorkerSite(kind, s)
+}
+
+func checkWorkerSite(kind string, s sites.Site) error {
+	if kind == "reverb" && (s.Kind == sites.KindGo || s.Kind == sites.KindRust) {
+		return nil
 	}
-	return s, nil
+	if _, err := os.Stat(filepath.Join(s.Path, "artisan")); err != nil {
+		return fmt.Errorf("%s is not a Laravel app (no artisan file in %s)", s.Host, s.Path)
+	}
+	return nil
+}
+
+// rustNeedsReverbFeature is the refusal for `reverb on` on a Rust app whose
+// laravel-rust dependency lacks the reverb feature, or "".
+func rustNeedsReverbFeature(s sites.Site, r reverbFact) string {
+	if s.Kind != sites.KindRust || r.Installed {
+		return ""
+	}
+	return fmt.Sprintf(`%s has no Reverb support: its laravel-rust dependency lacks the "reverb" cargo feature.
+Add features = ["reverb"] to the laravel-rust dependency in Cargo.toml (or use the offer on the site's page in the dashboard), then run this again.`, s.Host)
 }
