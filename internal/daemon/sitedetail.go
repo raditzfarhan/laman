@@ -201,7 +201,7 @@ func (d *daemon) siteDetail(s sites.Site) siteDetail {
 	ports := localPorts{MySQL: cfg.MySQLPort, Postgres: cfg.PostgresPort, Redis: cfg.RedisPort, SMTP: cfg.SMTPPort, MailUI: cfg.MailUIPort}
 	r := siteDetail{
 		Site:     s,
-		Facts:    readProjectFacts(s.Path, ports),
+		Facts:    readProjectFacts(s.Path, ports, s.Kind),
 		Packages: []packageFact{},
 		Size:     d.sizes.get(s.Path),
 		Ports:    webPorts{HTTP: cfg.HTTPPort, HTTPS: cfg.HTTPSPort},

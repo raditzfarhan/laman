@@ -8,6 +8,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"laman/internal/sites"
 )
 
 // What a project is wired to, read from its own files (.env, wp-config.php)
@@ -141,17 +143,24 @@ func laravelFacts(vals map[string]string, dir string, p localPorts) projectFacts
 		f.Redis = &redisFact{Host: host, Port: port, Local: isLoopback(host) && port == p.Redis, Roles: roles}
 	}
 
-	if mailer := get("MAIL_MAILER", get("MAIL_DRIVER", "")); mailer != "" {
-		m := &mailFact{Mailer: mailer}
-		if mailer == "smtp" {
-			m.Host = get("MAIL_HOST", "127.0.0.1")
-			m.Port, _ = strconv.Atoi(get("MAIL_PORT", "2525"))
-			m.Mailpit = isLoopback(m.Host) && m.Port == p.SMTP
-		}
-		f.Mail = m
-	}
+	f.Mail = mailFrom(get, p)
 	f.Queue = &queueFact{Driver: queue}
 	return f
+}
+
+// mailFrom is the mail fact from MAIL_MAILER (or MAIL_DRIVER), or nil.
+func mailFrom(get func(k, def string) string, p localPorts) *mailFact {
+	mailer := get("MAIL_MAILER", get("MAIL_DRIVER", ""))
+	if mailer == "" {
+		return nil
+	}
+	m := &mailFact{Mailer: mailer}
+	if mailer == "smtp" {
+		m.Host = get("MAIL_HOST", "127.0.0.1")
+		m.Port, _ = strconv.Atoi(get("MAIL_PORT", "2525"))
+		m.Mailpit = isLoopback(m.Host) && m.Port == p.SMTP
+	}
+	return m
 }
 
 var wpDefine = regexp.MustCompile(`define\(\s*['"](DB_NAME|DB_HOST)['"]\s*,\s*['"]([^'"]*)['"]\s*\)`)
@@ -159,8 +168,25 @@ var wpDefine = regexp.MustCompile(`define\(\s*['"](DB_NAME|DB_HOST)['"]\s*,\s*['
 // readProjectFacts works out what the project in dir uses: Laravel from its
 // .env, WordPress from wp-config.php, anything else from DATABASE_URL and
 // REDIS_URL. A project with none of these gives zero facts.
-func readProjectFacts(dir string, p localPorts) projectFacts {
+//
+// kind is the site's kind: Laravel Go and Rust apps keep their database and
+// Redis in DATABASE_URL and REDIS_URL, whatever else their .env holds.
+func readProjectFacts(dir string, p localPorts, kind string) projectFacts {
 	vals, haveEnv := readEnvFile(dir)
+	if kind == sites.KindGo || kind == sites.KindRust {
+		f := urlFacts(vals, p)
+		f.Framework = "Laravel Go"
+		if kind == sites.KindRust {
+			f.Framework = "Laravel Rust"
+		}
+		f.Mail = mailFrom(func(k, def string) string {
+			if v := vals[k]; v != "" {
+				return v
+			}
+			return def
+		}, p)
+		return f
+	}
 	if _, key := vals["APP_KEY"]; key || exists(filepath.Join(dir, "artisan")) {
 		f := laravelFacts(vals, dir, p)
 		if major := laravelMajor(dir); major != "" {
@@ -189,6 +215,11 @@ func readProjectFacts(dir string, p localPorts) projectFacts {
 	if !haveEnv {
 		return projectFacts{}
 	}
+	return urlFacts(vals, p)
+}
+
+// urlFacts reads the database and Redis from DATABASE_URL and REDIS_URL.
+func urlFacts(vals map[string]string, p localPorts) projectFacts {
 	var f projectFacts
 	if raw := vals["DATABASE_URL"]; raw != "" {
 		f.DB = dbFromURL(raw, p)

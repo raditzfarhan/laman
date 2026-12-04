@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"laman/internal/sites"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -162,7 +163,7 @@ func TestReadProjectFacts(t *testing.T) {
 			for n, b := range c.files {
 				writeFile(t, dir, n, b)
 			}
-			f := readProjectFacts(dir, testPorts)
+			f := readProjectFacts(dir, testPorts, "")
 			if f.Framework != c.framework {
 				t.Errorf("Framework = %q, want %q", f.Framework, c.framework)
 			}
@@ -179,5 +180,32 @@ func TestReadProjectFacts(t *testing.T) {
 				t.Errorf("Mail/Queue set for a non-Laravel project: %+v %+v", f.Mail, f.Queue)
 			}
 		})
+	}
+}
+
+// A Laravel Go or Rust starter's .env has APP_KEY too, but its database and
+// Redis are DATABASE_URL and REDIS_URL, and it has no PHP queue.
+func TestReadProjectFactsGoRust(t *testing.T) {
+	env := "APP_KEY=base64:x\nMAIL_MAILER=smtp\nMAIL_HOST=127.0.0.1\nMAIL_PORT=1025\n" +
+		"DATABASE_URL=postgres://postgres@127.0.0.1:5432/shop\nREDIS_URL=redis://127.0.0.1:6379\n"
+	for kind, want := range map[string]string{sites.KindGo: "Laravel Go", sites.KindRust: "Laravel Rust"} {
+		dir := t.TempDir()
+		writeFile(t, dir, ".env", env)
+		f := readProjectFacts(dir, testPorts, kind)
+		if f.Framework != want {
+			t.Errorf("%s: Framework = %q, want %q", kind, f.Framework, want)
+		}
+		if wantDB := (&dbFact{Kind: "postgres", Name: "shop", Host: "127.0.0.1", Port: 5432, Local: true}); !reflect.DeepEqual(f.DB, wantDB) {
+			t.Errorf("%s: DB = %+v, want %+v", kind, f.DB, wantDB)
+		}
+		if wantRedis := (&redisFact{Host: "127.0.0.1", Port: 6379, Local: true}); !reflect.DeepEqual(f.Redis, wantRedis) {
+			t.Errorf("%s: Redis = %+v, want %+v", kind, f.Redis, wantRedis)
+		}
+		if f.Queue != nil {
+			t.Errorf("%s: Queue = %+v, want none", kind, f.Queue)
+		}
+		if f.Mail == nil || f.Mail.Mailer != "smtp" || f.Mail.Port != 1025 {
+			t.Errorf("%s: Mail = %+v", kind, f.Mail)
+		}
 	}
 }
