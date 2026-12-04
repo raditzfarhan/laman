@@ -92,10 +92,12 @@ function focusPath(node) {
 }
 function render(force) {
   if (!status) return;
-  // Leave the page alone while the user is in the New project form (only its
-  // job line updates) or has a dropdown open.
-  if ($("newproj").contains(document.activeElement)) { drawNew(); return; }
-  if (document.activeElement?.tagName === "SELECT") return;
+  // Leave the tables alone while the user has a dropdown open; one in the
+  // New project form still lets its job line and Create button update.
+  if (document.activeElement?.tagName === "SELECT") {
+    if ($("newproj").contains(document.activeElement)) drawNew();
+    return;
+  }
   const had = document.activeElement;
   const where = had && had !== document.body && $("main").contains(had) ? focusPath(had) : null;
   draw(force);
@@ -2488,7 +2490,7 @@ function newOptions() {
   const starter = newForm.starter;
   const gr = GORUST.test(starter);
   if (gr) { newTool = null; newToolErr = false; loadNewTool(); } else drawNewTool();
-  newCreateState(); // right away: render() skips drawing while focus is in this form
+  newCreateState(); // right away, not on the next poll
   const fill = (sel, opts, keep) => {
     const was = keep ? sel.value : "";
     sel.replaceChildren(...opts.map(([value, text, off]) => el("option", { value, disabled: !!off }, text)));
@@ -2591,7 +2593,9 @@ $("newproj").addEventListener("keydown", (e) => {
   // Arrow keys move and select within the starter list (Up and Down) or a segment
   // (all four); Home and End go to the ends. Only the selected radio is a tab stop.
   const b = e.target.closest?.('[role="radio"]');
-  if (!b || newName || e.altKey || e.ctrlKey || e.metaKey) return;
+  if (!b || e.altKey || e.ctrlKey || e.metaKey) return;
+  if (/^(Arrow(Up|Down|Left|Right)|Home|End)$/.test(e.key)) e.preventDefault(); // no page scroll, even while a job runs
+  if (newName) return;
   const g = b.closest('[role="radiogroup"]'), list = g === $("nlist");
   const back = ["ArrowUp", ...(list ? [] : ["ArrowLeft"])], fwd = ["ArrowDown", ...(list ? [] : ["ArrowRight"])];
   const all = [...g.querySelectorAll('[role="radio"]')], i = all.indexOf(b);
@@ -2601,7 +2605,6 @@ $("newproj").addEventListener("keydown", (e) => {
   else if (e.key === "Home") j = 0;
   else if (e.key === "End") j = all.length - 1;
   if (j < 0) return;
-  e.preventDefault();
   newPick(all[j]);
   all[j].focus();
 });
@@ -3153,10 +3156,9 @@ function showView() {
     if (detail?.site.host !== siteHost()) { detail = null; detailErr = ""; }
     loadDetail();
   }
-  // render() leaves a focused dropdown and the New project form alone so a poll
-  // doesn't close or reset them;
+  // render() leaves a focused dropdown alone so a poll doesn't close it;
   // moving to another page must redraw anyway.
-  if (document.activeElement?.tagName === "SELECT" || $("newproj").contains(document.activeElement)) document.activeElement.blur();
+  if (document.activeElement?.tagName === "SELECT") document.activeElement.blur();
   render();
 }
 window.addEventListener("hashchange", () => { hostsPop = null; }); // before showView redraws
