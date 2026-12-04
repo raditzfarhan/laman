@@ -1,10 +1,12 @@
 package install
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"unsafe"
 
@@ -57,12 +59,90 @@ func InstallBuildTools() error {
 	cmd := exec.Command(exe, buildToolsArgs()...)
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("vs_BuildTools.exe: %w", err)
+		if !needsElevation(err) {
+			return fmt.Errorf("vs_BuildTools.exe: %w", err)
+		}
+		// CreateProcess cannot start an installer whose manifest asks for
+		// administrator; ShellExecuteEx can, with the UAC prompt.
+		if err := runElevated(exe, buildToolsArgs()); err != nil {
+			return fmt.Errorf("vs_BuildTools.exe: %w", err)
+		}
 	}
 	if !HaveBuildTools() {
 		return fmt.Errorf("the Build Tools installer finished but the C++ tools were not found")
 	}
 	return nil
+}
+
+// needsElevation reports whether err is Windows saying the program must run
+// as administrator (ERROR_ELEVATION_REQUIRED).
+func needsElevation(err error) bool {
+	return errors.Is(err, windows.ERROR_ELEVATION_REQUIRED)
+}
+
+// shellExecuteInfo is SHELLEXECUTEINFOW; x/sys/windows has no ShellExecuteEx.
+type shellExecuteInfo struct {
+	Size          uint32
+	Mask          uint32
+	Hwnd          windows.Handle
+	Verb          *uint16
+	File          *uint16
+	Parameters    *uint16
+	Directory     *uint16
+	Show          int32
+	InstApp       windows.Handle
+	IDList        uintptr
+	Class         *uint16
+	KeyClass      windows.Handle
+	HotKey        uint32
+	IconOrMonitor windows.Handle
+	Process       windows.Handle
+}
+
+const seeMaskNoCloseProcess = 0x00000040
+
+var procShellExecuteEx = windows.NewLazySystemDLL("shell32.dll").NewProc("ShellExecuteExW")
+
+// runElevated runs exe with args through the "runas" verb (UAC prompt), waits
+// for it and checks its exit code. 3010 means success, restart required.
+func runElevated(exe string, args []string) error {
+	quoted := make([]string, len(args))
+	for i, a := range args {
+		quoted[i] = windows.EscapeArg(a)
+	}
+	verb, _ := windows.UTF16PtrFromString("runas")
+	file, err := windows.UTF16PtrFromString(exe)
+	if err != nil {
+		return err
+	}
+	params, err := windows.UTF16PtrFromString(strings.Join(quoted, " "))
+	if err != nil {
+		return err
+	}
+	info := shellExecuteInfo{Mask: seeMaskNoCloseProcess, Verb: verb, File: file, Parameters: params, Show: windows.SW_NORMAL}
+	info.Size = uint32(unsafe.Sizeof(info))
+	if r, _, e := procShellExecuteEx.Call(uintptr(unsafe.Pointer(&info))); r == 0 {
+		return fmt.Errorf("could not start it elevated: %w", e)
+	}
+	if info.Process == 0 {
+		return errors.New("Windows returned no process to wait for")
+	}
+	defer windows.CloseHandle(info.Process)
+	if _, err := windows.WaitForSingleObject(info.Process, windows.INFINITE); err != nil {
+		return err
+	}
+	var code uint32
+	if err := windows.GetExitCodeProcess(info.Process, &code); err != nil {
+		return err
+	}
+	switch code {
+	case 0:
+		return nil
+	case 3010:
+		fmt.Println("Restart Windows to finish the Build Tools install.")
+		return nil
+	}
+	return fmt.Errorf("the installer exited with code %d", code)
 }
 
 // verifySigned requires a valid Authenticode signature on path.

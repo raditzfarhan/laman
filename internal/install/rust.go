@@ -123,7 +123,9 @@ func Rust() (string, error) {
 		if err := runStreaming(rustup, "update", "stable"); err != nil {
 			return "", fmt.Errorf("rustup update stable: %w", err)
 		}
-		if v = RustVersion(); !VersionAtLeast(v, minRust) {
+		if v = RustVersion(); v == "" {
+			return "", fmt.Errorf("Rust: could not read the Rust version after updating")
+		} else if !VersionAtLeast(v, minRust) {
 			return "", fmt.Errorf("Rust %s is older than %s after `rustup update stable`", v, minRust)
 		}
 	}
