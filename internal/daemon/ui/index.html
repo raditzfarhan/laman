@@ -436,6 +436,8 @@ button.env-val:disabled { opacity: 1; cursor: default; }
 .newproj .naddr { margin: 10px 0 0; font-size: 13px; color: var(--muted); min-height: 1.5em; }
 .newproj .naddr .mono { color: var(--ink); }
 .newproj .naddr.err { color: var(--bad); }
+.newproj .ntool { margin: 4px 0 0; font-size: 13px; color: var(--muted); }
+.newproj .ntool .wk-env.warn { display: inline-flex; }
 .newproj .nacts { display: flex; align-items: center; gap: 14px; margin-top: 10px; flex-wrap: wrap; }
 .newproj .nacts .job { margin: 0; }
 
@@ -806,6 +808,8 @@ body.down .view, body.down .notes { display: none; }
               <option value="wordpress">WordPress</option>
               <option value="php">Plain PHP</option>
               <option value="vite">Vite (React + TypeScript)</option>
+              <option value="laravel-go">Laravel for Go</option>
+              <option value="laravel-rust">Laravel for Rust</option>
             </select>
           </label>
           <label class="nf" id="ndbf">Database <select id="ndb"></select></label>
@@ -813,6 +817,7 @@ body.down .view, body.down .notes { display: none; }
           <label class="nf" id="nfolderf">Folder <select id="nfolder"></select></label>
         </div>
         <p class="naddr" id="naddr" aria-live="polite"></p>
+        <p class="ntool" id="ntool" hidden aria-live="polite"></p>
         <div class="nacts">
           <button type="submit" class="primary" id="ncreate">Create</button>
           <button type="button" class="linkish" id="ncancel">Cancel</button>

@@ -26,6 +26,65 @@ type siteDetail struct {
 	Ports    webPorts               `json:"ports"`
 	Services map[string]serviceFact `json:"services"` // mariadb, postgres, redis, mailpit
 	Workers  *workersFact           `json:"workers"`
+	// Toolchain: what a Go or Rust app builds with; nil for other kinds.
+	Toolchain *toolchainFact `json:"toolchain,omitempty"`
+}
+
+// toolchainFact: the compiler a Laravel Go or Rust app needs, and whether
+// the machine has it.
+type toolchainFact struct {
+	Name      string `json:"name"`    // "Go" or "Rust"
+	Version   string `json:"version"` // installed; "" when none
+	Need      string `json:"need"`    // the oldest version laman accepts
+	OK        bool   `json:"ok"`
+	Missing   string `json:"missing,omitempty"`   // "toolchain" or "build-tools"
+	Framework string `json:"framework,omitempty"` // the Laravel Go or Rust version
+}
+
+const (
+	minGoVersion   = "1.27"
+	minRustVersion = "1.99"
+)
+
+// Lookups for the toolchain fact; tests swap them.
+var (
+	findGo         = install.FindGo
+	rustVersion    = install.RustVersion
+	haveBuildTools = install.HaveBuildTools
+)
+
+func toolchainOf(s sites.Site) *toolchainFact { return toolchainFor(s.Kind, s.Path) }
+
+// toolchainFor is the fact for sites of this kind; dir (may be "") names
+// the project whose framework version is read.
+func toolchainFor(kind, dir string) *toolchainFact {
+	switch kind {
+	case sites.KindGo:
+		t := &toolchainFact{Name: "Go", Need: minGoVersion}
+		_, t.Version = findGo()
+		if dir != "" {
+			t.Framework, _ = sites.LaravelGo(dir)
+		}
+		t.OK = t.Version != "" && install.VersionAtLeast(t.Version, t.Need)
+		if !t.OK {
+			t.Missing = "toolchain"
+		}
+		return t
+	case sites.KindRust:
+		t := &toolchainFact{Name: "Rust", Need: minRustVersion, Version: rustVersion()}
+		if dir != "" {
+			t.Framework, _ = sites.LaravelRust(dir)
+		}
+		switch {
+		case t.Version == "" || !install.VersionAtLeast(t.Version, t.Need):
+			t.Missing = "toolchain"
+		case !haveBuildTools():
+			t.Missing = "build-tools"
+		}
+		t.OK = t.Missing == ""
+		return t
+	}
+	return nil
 }
 
 // workersFact: the site's queue worker and Reverb server. Only laravel is
@@ -140,6 +199,7 @@ func (d *daemon) siteDetail(s sites.Site) siteDetail {
 	}
 	d.mu.Unlock()
 	r.Workers = d.workersFact(s, cfg)
+	r.Toolchain = toolchainOf(s)
 	return r
 }
 

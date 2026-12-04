@@ -201,7 +201,7 @@ function draw(force) {
     // Only what the Queue card shows: running jobs come and go every poll.
     const qn = (k) => qrows.reduce((n, q) => n + (q[k] || 0), 0);
     const qsum = [qn("waiting") + qn("delayed"), qn("failed")];
-    if (changed("site", [host, parseSiteHash(location.hash).tab, detailShape(detail), detailErr, wkBusy, [...wkOpen], status.sites.find((x) => x.host === host), status.php, installed, shares, opening, copied, shareOpts,
+    if (changed("site", [host, parseSiteHash(location.hash).tab, detailShape(detail), detailErr, wkBusy, [...wkOpen], [...cargoAsk], status.sites.find((x) => x.host === host), status.php, installed, shares, opening, copied, shareOpts,
       status.shareDomain, status.editor, devShape.find((x) => x.host === host), devBusy[host], qsum, vers?.job, status.mailUrl, status.httpsTrusted, status.httpsPort, status.httpPort]))
       renderSiteDetail(installed, shares, qrows);
     // Worker uptimes and logs change every poll: updated in place.
@@ -394,7 +394,8 @@ const NONE = "\u0000none"; // the "Not websites" group's key
 
 // Icons. Line icons: Tabler Icons (MIT, tabler.io/icons). Brand marks:
 // Simple Icons (CC0, simpleicons.org); the marks belong to their owners and
-// only name the software. el() makes HTML elements, which can't draw SVG.
+// only name the software (the Go and Rust marks are our own drawings, not
+// the official logos). el() makes HTML elements, which can't draw SVG.
 const LINE_ICONS = {
   share: "<path d=\"M6 12m-3 0a3 3 0 1 0 6 0a3 3 0 1 0 -6 0\" /><path d=\"M18 6m-3 0a3 3 0 1 0 6 0a3 3 0 1 0 -6 0\" /><path d=\"M18 18m-3 0a3 3 0 1 0 6 0a3 3 0 1 0 -6 0\" /><path d=\"M8.7 10.7l6.6 -3.4\" /><path d=\"M8.7 13.3l6.6 3.4\" />",
   shared: "<path d=\"M20.94 13.045a9 9 0 1 0 -8.953 7.955\" /><path d=\"M3.6 9h16.8\" /><path d=\"M3.6 15h9.4\" /><path d=\"M11.5 3a17 17 0 0 0 0 18\" /><path d=\"M12.5 3a16.991 16.991 0 0 1 2.529 10.294\" /><path d=\"M16 22l5 -5\" /><path d=\"M21 21.5v-4.5h-4.5\" />",
@@ -423,6 +424,8 @@ const BRAND_ICONS = {
   node: "<path d=\"M11.998,24c-0.321,0-0.641-0.084-0.922-0.247l-2.936-1.737c-0.438-0.245-0.224-0.332-0.08-0.383 c0.585-0.203,0.703-0.25,1.328-0.604c0.065-0.037,0.151-0.023,0.218,0.017l2.256,1.339c0.082,0.045,0.197,0.045,0.272,0l8.795-5.076 c0.082-0.047,0.134-0.141,0.134-0.238V6.921c0-0.099-0.053-0.192-0.137-0.242l-8.791-5.072c-0.081-0.047-0.189-0.047-0.271,0 L3.075,6.68C2.99,6.729,2.936,6.825,2.936,6.921v10.15c0,0.097,0.054,0.189,0.139,0.235l2.409,1.392 c1.307,0.654,2.108-0.116,2.108-0.89V7.787c0-0.142,0.114-0.253,0.256-0.253h1.115c0.139,0,0.255,0.112,0.255,0.253v10.021 c0,1.745-0.95,2.745-2.604,2.745c-0.508,0-0.909,0-2.026-0.551L2.28,18.675c-0.57-0.329-0.922-0.945-0.922-1.604V6.921 c0-0.659,0.353-1.275,0.922-1.603l8.795-5.082c0.557-0.315,1.296-0.315,1.848,0l8.794,5.082c0.57,0.329,0.924,0.944,0.924,1.603 v10.15c0,0.659-0.354,1.273-0.924,1.604l-8.794,5.078C12.643,23.916,12.324,24,11.998,24z M19.099,13.993 c0-1.9-1.284-2.406-3.987-2.763c-2.731-0.361-3.009-0.548-3.009-1.187c0-0.528,0.235-1.233,2.258-1.233 c1.807,0,2.473,0.389,2.747,1.607c0.024,0.115,0.129,0.199,0.247,0.199h1.141c0.071,0,0.138-0.031,0.186-0.081 c0.048-0.054,0.074-0.123,0.067-0.196c-0.177-2.098-1.571-3.076-4.388-3.076c-2.508,0-4.004,1.058-4.004,2.833 c0,1.925,1.488,2.457,3.895,2.695c2.88,0.282,3.103,0.703,3.103,1.269c0,0.983-0.789,1.402-2.642,1.402 c-2.327,0-2.839-0.584-3.011-1.742c-0.02-0.124-0.126-0.215-0.253-0.215h-1.137c-0.141,0-0.254,0.112-0.254,0.253 c0,1.482,0.806,3.248,4.655,3.248C17.501,17.007,19.099,15.91,19.099,13.993z\"/>",
   mariadb: "<path d=\"M23.157 4.412c-.676.284-.79.31-1.673.372-.65.045-.757.057-1.212.209-.75.246-1.395.75-2.02 1.59-.296.398-1.249 1.913-1.249 1.988 0 .057-.65.998-.915 1.32-.574.713-1.08 1.079-2.14 1.59-.77.36-1.224.524-4.102 1.477-1.073.353-2.133.738-2.367.864-.852.449-1.515 1.036-2.203 1.938-1.003 1.32-.972 1.313-3.042.947a12.264 12.264 0 00-.675-.063c-.644-.05-1.023.044-1.332.334L0 17.193l.177.088c.094.05.353.234.561.398.215.17.461.347.55.391.088.044.17.088.183.101.012.013-.089.17-.228.353-.435.581-.593.871-.574 1.048.019.164.032.17.43.17.517-.006.826-.056 1.261-.208.65-.233 2.058-.94 2.784-1.4.776-.5 1.717-.998 1.956-1.042.082-.02.354-.07.594-.114.58-.107 1.464-.095 2.587.05.108.013.373.045.6.064.227.025.43.057.454.076.026.012.474.037.998.056.934.026 1.104.007 1.3-.189.126-.133.385-.631.498-.985.209-.643.417-.921.366-.492-.113.966-.322 1.692-.713 2.411-.259.499-.663 1.092-.934 1.395-.322.347-.315.36.088.315.619-.063 1.471-.397 2.096-.82.827-.562 1.647-1.691 2.19-3.03.107-.27.22-.22.183.083-.013.094-.038.315-.057.498l-.031.328.353-.202c.833-.48 1.414-1.262 2.127-2.884.227-.518.877-2.922 1.073-3.976a9.64 9.64 0 01.271-1.042c.127-.429.196-.555.48-.858.183-.19.625-.555.978-.808.72-.505.953-.75 1.187-1.205.208-.417.284-1.13.132-1.357-.132-.202-.284-.196-.763.006Z\"/>",
   postgres: "<path d=\"M23.5594 14.7228a.5269.5269 0 0 0-.0563-.1191c-.139-.2632-.4768-.3418-1.0074-.2321-1.6533.3411-2.2935.1312-2.5256-.0191 1.342-2.0482 2.445-4.522 3.0411-6.8297.2714-1.0507.7982-3.5237.1222-4.7316a1.5641 1.5641 0 0 0-.1509-.235C21.6931.9086 19.8007.0248 17.5099.0005c-1.4947-.0158-2.7705.3461-3.1161.4794a9.449 9.449 0 0 0-.5159-.0816 8.044 8.044 0 0 0-1.3114-.1278c-1.1822-.0184-2.2038.2642-3.0498.8406-.8573-.3211-4.7888-1.645-7.2219.0788C.9359 2.1526.3086 3.8733.4302 6.3043c.0409.818.5069 3.334 1.2423 5.7436.4598 1.5065.9387 2.7019 1.4334 3.582.553.9942 1.1259 1.5933 1.7143 1.7895.4474.1491 1.1327.1441 1.8581-.7279.8012-.9635 1.5903-1.8258 1.9446-2.2069.4351.2355.9064.3625 1.39.3772a.0569.0569 0 0 0 .0004.0041 11.0312 11.0312 0 0 0-.2472.3054c-.3389.4302-.4094.5197-1.5002.7443-.3102.064-1.1344.2339-1.1464.8115-.0025.1224.0329.2309.0919.3268.2269.4231.9216.6097 1.015.6331 1.3345.3335 2.5044.092 3.3714-.6787-.017 2.231.0775 4.4174.3454 5.0874.2212.5529.7618 1.9045 2.4692 1.9043.2505 0 .5263-.0291.8296-.0941 1.7819-.3821 2.5557-1.1696 2.855-2.9059.1503-.8707.4016-2.8753.5388-4.1012.0169-.0703.0357-.1207.057-.1362.0007-.0005.0697-.0471.4272.0307a.3673.3673 0 0 0 .0443.0068l.2539.0223.0149.001c.8468.0384 1.9114-.1426 2.5312-.4308.6438-.2988 1.8057-1.0323 1.5951-1.6698zM2.371 11.8765c-.7435-2.4358-1.1779-4.8851-1.2123-5.5719-.1086-2.1714.4171-3.6829 1.5623-4.4927 1.8367-1.2986 4.8398-.5408 6.108-.13-.0032.0032-.0066.0061-.0098.0094-2.0238 2.044-1.9758 5.536-1.9708 5.7495-.0002.0823.0066.1989.0162.3593.0348.5873.0996 1.6804-.0735 2.9184-.1609 1.1504.1937 2.2764.9728 3.0892.0806.0841.1648.1631.2518.2374-.3468.3714-1.1004 1.1926-1.9025 2.1576-.5677.6825-.9597.5517-1.0886.5087-.3919-.1307-.813-.5871-1.2381-1.3223-.4796-.839-.9635-2.0317-1.4155-3.5126zm6.0072 5.0871c-.1711-.0428-.3271-.1132-.4322-.1772.0889-.0394.2374-.0902.4833-.1409 1.2833-.2641 1.4815-.4506 1.9143-1.0002.0992-.126.2116-.2687.3673-.4426a.3549.3549 0 0 0 .0737-.1298c.1708-.1513.2724-.1099.4369-.0417.156.0646.3078.26.3695.4752.0291.1016.0619.2945-.0452.4444-.9043 1.2658-2.2216 1.2494-3.1676 1.0128zm2.094-3.988-.0525.141c-.133.3566-.2567.6881-.3334 1.003-.6674-.0021-1.3168-.2872-1.8105-.8024-.6279-.6551-.9131-1.5664-.7825-2.5004.1828-1.3079.1153-2.4468.079-3.0586-.005-.0857-.0095-.1607-.0122-.2199.2957-.2621 1.6659-.9962 2.6429-.7724.4459.1022.7176.4057.8305.928.5846 2.7038.0774 3.8307-.3302 4.7363-.084.1866-.1633.3629-.2311.5454zm7.3637 4.5725c-.0169.1768-.0358.376-.0618.5959l-.146.4383a.3547.3547 0 0 0-.0182.1077c-.0059.4747-.054.6489-.115.8693-.0634.2292-.1353.4891-.1794 1.0575-.11 1.4143-.8782 2.2267-2.4172 2.5565-1.5155.3251-1.7843-.4968-2.0212-1.2217a6.5824 6.5824 0 0 0-.0769-.2266c-.2154-.5858-.1911-1.4119-.1574-2.5551.0165-.5612-.0249-1.9013-.3302-2.6462.0044-.2932.0106-.5909.019-.8918a.3529.3529 0 0 0-.0153-.1126 1.4927 1.4927 0 0 0-.0439-.208c-.1226-.4283-.4213-.7866-.7797-.9351-.1424-.059-.4038-.1672-.7178-.0869.067-.276.1831-.5875.309-.9249l.0529-.142c.0595-.16.134-.3257.213-.5012.4265-.9476 1.0106-2.2453.3766-5.1772-.2374-1.0981-1.0304-1.6343-2.2324-1.5098-.7207.0746-1.3799.3654-1.7088.5321a5.6716 5.6716 0 0 0-.1958.1041c.0918-1.1064.4386-3.1741 1.7357-4.4823a4.0306 4.0306 0 0 1 .3033-.276.3532.3532 0 0 0 .1447-.0644c.7524-.5706 1.6945-.8506 2.802-.8325.4091.0067.8017.0339 1.1742.081 1.939.3544 3.2439 1.4468 4.0359 2.3827.8143.9623 1.2552 1.9315 1.4312 2.4543-1.3232-.1346-2.2234.1268-2.6797.779-.9926 1.4189.543 4.1729 1.2811 5.4964.1353.2426.2522.4522.2889.5413.2403.5825.5515.9713.7787 1.2552.0696.087.1372.1714.1885.245-.4008.1155-1.1208.3825-1.0552 1.717-.0123.1563-.0423.4469-.0834.8148-.0461.2077-.0702.4603-.0994.7662zm.8905-1.6211c-.0405-.8316.2691-.9185.5967-1.0105a2.8566 2.8566 0 0 0 .135-.0406 1.202 1.202 0 0 0 .1342.103c.5703.3765 1.5823.4213 3.0068.1344-.2016.1769-.5189.3994-.9533.6011-.4098.1903-1.0957.333-1.7473.3636-.7197.0336-1.0859-.0807-1.1721-.151zm.5695-9.2712c-.0059.3508-.0542.6692-.1054 1.0017-.055.3576-.112.7274-.1264 1.1762-.0142.4368.0404.8909.0932 1.3301.1066.887.216 1.8003-.2075 2.7014a3.5272 3.5272 0 0 1-.1876-.3856c-.0527-.1276-.1669-.3326-.3251-.6162-.6156-1.1041-2.0574-3.6896-1.3193-4.7446.3795-.5427 1.3408-.5661 2.1781-.463zm.2284 7.0137a12.3762 12.3762 0 0 0-.0853-.1074l-.0355-.0444c.7262-1.1995.5842-2.3862.4578-3.4385-.0519-.4318-.1009-.8396-.0885-1.2226.0129-.4061.0666-.7543.1185-1.0911.0639-.415.1288-.8443.1109-1.3505.0134-.0531.0188-.1158.0118-.1902-.0457-.4855-.5999-1.938-1.7294-3.253-.6076-.7073-1.4896-1.4972-2.6889-2.0395.5251-.1066 1.2328-.2035 2.0244-.1859 2.0515.0456 3.6746.8135 4.8242 2.2824a.908.908 0 0 1 .0667.1002c.7231 1.3556-.2762 6.2751-2.9867 10.5405zm-8.8166-6.1162c-.025.1794-.3089.4225-.6211.4225a.5821.5821 0 0 1-.0809-.0056c-.1873-.026-.3765-.144-.5059-.3156-.0458-.0605-.1203-.178-.1055-.2844.0055-.0401.0261-.0985.0925-.1488.1182-.0894.3518-.1226.6096-.0867.3163.0441.6426.1938.6113.4186zm7.9305-.4114c.0111.0792-.049.201-.1531.3102-.0683.0717-.212.1961-.4079.2232a.5456.5456 0 0 1-.075.0052c-.2935 0-.5414-.2344-.5607-.3717-.024-.1765.2641-.3106.5611-.352.297-.0414.6111.0088.6356.1851z\"/>",
+  go: "<path fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M19.5 7.5A8.5 8.5 0 1 0 20.5 12.5H12.5\"/>",
+  rust: "<path fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M12 2.5l8.2 4.75v9.5L12 21.5l-8.2-4.75v-9.5zM9.5 16.5v-9h3.2a2.4 2.4 0 0 1 0 4.8H9.5m3.2 0l2.3 4.2\"/>",
   redis: "<path d=\"M22.71 13.145c-1.66 2.092-3.452 4.483-7.038 4.483-3.203 0-4.397-2.825-4.48-5.12.701 1.484 2.073 2.685 4.214 2.63 4.117-.133 6.94-3.852 6.94-7.239 0-4.05-3.022-6.972-8.268-6.972-3.752 0-8.4 1.428-11.455 3.685C2.59 6.937 3.885 9.958 4.35 9.626c2.648-1.904 4.748-3.13 6.784-3.744C8.12 9.244.886 17.05 0 18.425c.1 1.261 1.66 4.648 2.424 4.648.232 0 .431-.133.664-.365a100.49 100.49 0 0 0 5.54-6.765c.222 3.104 1.748 6.898 6.014 6.898 3.819 0 7.604-2.756 9.33-8.965.2-.764-.73-1.361-1.261-.73zm-4.349-5.013c0 1.959-1.926 2.922-3.685 2.922-.941 0-1.664-.247-2.235-.568 1.051-1.592 2.092-3.225 3.21-4.973 1.972.334 2.71 1.43 2.71 2.619z\"/>",
 };
 function svg(body, attrs) {
@@ -431,6 +434,9 @@ function svg(body, attrs) {
   return t.content.firstChild;
 }
 const icon = (name) => svg(LINE_ICONS[name], 'fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"');
+// Sites that run their own dev server process: Node, Go and Rust apps.
+const hasDevServer = (s) => s.kind === "node" || s.kind === "go" || s.kind === "rust";
+const DEV_NAMES = { node: "Node", go: "Go", rust: "Rust" };
 const brandIcon = (name) => BRAND_ICONS[name] ? svg(BRAND_ICONS[name], 'fill="currentColor"') : icon(name);
 
 // The end of a row, one icon toolbar: share, folder, editor | open.
@@ -464,7 +470,7 @@ function phpFitAction(siteName, fit) {
 }
 
 function siteRow(s, installed, shares) {
-    if (s.kind === "node") return nodeRow(s, shares);
+    if (hasDevServer(s)) return nodeRow(s, shares);
     if (s.kind === "proxy" || s.kind === "group" || s.kind === "none") return plainRow(s);
     const sel = el("select", { "aria-label": `PHP version for ${s.name}`, onchange: (e) => setSitePHP(s.name, e.target.value) },
       el("option", { value: "", selected: !s.isolated }, `PHP ${short(status.php)} (default)`),
@@ -542,7 +548,7 @@ function nodeRow(s, shares) {
   return el("div", { class: "site node" + (asked || flashSite === s.name ? " flash" : ""), id: `site-${s.name}` },
     el("div", { class: "who" },
       el("a", { class: "host", href: siteHash(s.host), title: `${s.host}: details` }, s.host),
-      el("span", { class: "tag" }, s.framework || "Node"),
+      el("span", { class: "tag" }, s.framework || DEV_NAMES[s.kind] || "Node"),
       el("span", { class: "path", title: s.path }, shortPath(tidy(s.path)))),
     el("span", { class: "devctl" },
       el("span", { class: `devstate ${d.state}`, title: d.state === "running" ? `${s.devCmd}, up ${d.uptime || ""}` : s.devCmd }, label),
@@ -705,13 +711,24 @@ function detailNodes(s, installed, qrows) {
     const waiting = sum("waiting") + sum("delayed"), failed = sum("failed");
     const jobs = waiting || failed ? [`${waiting} waiting`, failed ? `${failed} failed` : ""].filter(Boolean).join(" · ") : "Nothing waiting";
     // The worker laman runs for it (Laravel sites; see Workers below).
-    const wq = detail.workers?.laravel ? detail.workers.queue : null;
+    const wq = detail.workers?.laravel && !goRustKind(detail.workers.kind) ? detail.workers.queue : null;
     const ws = wq?.status?.state;
     const worker = !wq ? null : !wq.on ? (wq.inline ? null : "no worker")
       : ws === "running" ? "worker running" : ws === "waiting" ? `worker waiting: ${wq.status.waiting || ""}` : `worker ${ws || "off"}`;
     const sub = worker ? [jobs, worker].join(" · ") : jobs;
     nodes.push({ tile: icon("stack"), title: "Queue", badge: f.queue.driver, sub,
       right: el("a", { class: "btn", href: "#queues" }, "Queues →") });
+  }
+  if (detail.toolchain) {
+    const t = detail.toolchain, key = t.name.toLowerCase();
+    const missing = t.missing === "build-tools" ? "Laravel for Rust needs the Visual Studio Build Tools (C++)."
+      : t.version ? `Laravel for ${t.name} needs ${t.name} ${t.need} or newer.` : `${t.name} isn't installed. Laravel for ${t.name} needs ${t.name} ${t.need} or newer.`;
+    const busy = !!(vers?.job || {}).running;
+    nodes.push({ tile: brandIcon(key), title: t.name, badge: t.version, missing: !t.ok,
+      sub: t.ok ? "Toolchain" : missing,
+      right: t.ok ? null : el("button", { class: "primary", disabled: busy, title: busy ? `Wait: ${vers.job.message}` : `Install ${t.name} with laman`,
+        onclick: () => { siteJobHost = s.host; act(() => api("POST", "/api/toolchain/install", { name: key })); } },
+        t.missing === "build-tools" ? "Install Build Tools" : `Install ${t.name}`) });
   }
   if (detail.node) {
     const n = detail.node;
@@ -753,16 +770,16 @@ function renderSiteDetail(installed, shares, qrows) {
     el("div", {}, back, el("h1", { id: "site-title" }, s.host), el("p", { class: "mono sd-path", title: s.path }, tidy(s.path))),
     el("div", { class: "tools sd-tools" },
       el("a", { class: "btn primary", href: url, target: "_blank", rel: "noopener" }, icon("open"), "Open site"),
-      rowEnds(s, false, shareGroup(s, sh, s.kind === "node" && dev.state !== "running"))));
+      rowEnds(s, false, shareGroup(s, sh, hasDevServer(s) && dev.state !== "running"))));
 
   const size = detail.size;
   const sizeText = size.state === "done" || size.at ? fmtBytes(size.sizes.total) : "measuring…";
   const p = detail.ports;
   const web = p.https > 0 ? `${p.http} · SSL ${p.https}` : String(p.http);
-  const kindName = { php: "PHP site", static: "Static site", node: "Node app", proxy: "Proxy", group: "Group of projects", none: "Not a website" }[s.kind] || s.kind;
-  const framework = detail.facts.framework || s.framework;
+  const kindName = { php: "PHP site", static: "Static site", node: "Node app", go: "Go app", rust: "Rust app", proxy: "Proxy", group: "Group of projects", none: "Not a website" }[s.kind] || s.kind;
+  const framework = [detail.facts.framework || s.framework, detail.toolchain?.framework].filter(Boolean).join(" ");
   let devBox = null;
-  if (s.kind === "node" && s.devCmd) {
+  if (hasDevServer(s) && s.devCmd) {
     const up = dev.state === "running" || dev.state === "starting";
     devBox = el("div", { class: "sd-dev" },
       el("span", { class: `devstate ${dev.state}` }, { running: `running · :${dev.port}`, starting: "starting…", crashed: "crashed", stopped: "stopped" }[dev.state] || dev.state),
@@ -889,7 +906,7 @@ function workerAttention(w) {
     const x = w[kind];
     if (!x) continue;
     if (x.on && x.status?.state === "crashed") crashed.push(WK_NAMES[kind]);
-    else if (!x.on && x.suggest) off.push(WK_NAMES[kind]);
+    else if (!x.on && x.suggest && !goRustKind(w.kind)) off.push(WK_NAMES[kind]); // Go and Rust apps always "have" Reverb: no nagging
   }
   return { crashed, off };
 }
@@ -940,6 +957,8 @@ const wkOpen = new Set();  // "host|kind" whose log is shown
 const wkOut = {};          // "host|kind" -> last lines of output
 let wkBusy = {};           // "host|kind" -> true while a request runs
 const WK_NAMES = { queue: "Queue worker", reverb: "Reverb" };
+const goRustKind = (k) => k === "go" || k === "rust";
+const cargoAsk = new Set(); // hosts whose Reverb switch asked to add the Cargo feature
 
 // Go durations ("1h2m3s") as the short spans used elsewhere ("1h", "12m").
 function goSpan(d) {
@@ -1013,13 +1032,17 @@ function workerRow(s, kind, w) {
   const inline = queue && w.inline;
   const driver = detail.facts.queue?.driver;
   // What the switch would do while it is off.
-  const canOn = installed && !inline;
+  const rustAsk = !queue && !installed && s.kind === "rust"; // Cargo.toml lacks the reverb feature: the switch offers to add it
+  const canOn = (installed || rustAsk) && !inline;
   const tip = queue
     ? inline ? w.note : `Run php artisan queue:listen for ${host} while laman runs; it picks up code changes per job`
+    : rustAsk ? `${host}'s Cargo.toml has no reverb feature yet: switching on offers to add it`
     : !installed ? `laravel/reverb isn't in ${host}'s composer.json`
+    : goRustKind(s.kind) ? `Run Reverb for ${host} while laman runs, and send ${host}/app/* to it (a route of your own under /app stops working while this is on)`
     : `Run php artisan reverb:start for ${host} while laman runs, and send ${host}/app/* to it (a route of your own under /app stops working while this is on)`;
   const input = el("input", { type: "checkbox", role: "switch", "aria-label": `${WK_NAMES[kind]} for ${host} runs with laman`, checked: !!w.on, disabled: busy || (!w.on && !canOn) });
   input.onchange = () => {
+    if (rustAsk && input.checked) { input.checked = false; cargoAsk.add(host); render(true); return; }
     input.disabled = true;
     workerAction(host, kind, `/api/workers/${kind}/switch`, { on: input.checked });
   };
@@ -1035,7 +1058,11 @@ function workerRow(s, kind, w) {
   const note = w.note || st.note;
   if (queue && note) subs.push(el("span", { class: "muted" }, note));
   // queue:listen loads the code per job (also for Horizon projects); Reverb keeps it in memory.
-  if (!queue && !installed) subs.push(el("span", { class: "muted" }, "To use Reverb: run ",
+  if (rustAsk && cargoAsk.has(host)) subs.push(el("span", { class: "wk-env warn" },
+    "This app doesn't include Reverb yet. laman can add the ", el("code", {}, "reverb"), " feature to Cargo.toml (a backup is kept).",
+    el("button", { class: "inline", disabled: busy, onclick: () => addCargoFeature(host) }, "Add to Cargo.toml"),
+    el("button", { class: "linkish", onclick: () => { cargoAsk.delete(host); render(true); } }, "Not now")));
+  if (!queue && !installed && !goRustKind(s.kind)) subs.push(el("span", { class: "muted" }, "To use Reverb: run ",
     el("code", {}, "laman php artisan install:broadcasting --reverb"), " in the project, then switch this on, click Set up .env and restart Vite."));
   if (w.on && !queue) subs.push(el("span", { class: "muted" }, "Restart after code changes: it keeps your code in memory."));
   if (!queue && w.on) {
@@ -1058,13 +1085,33 @@ function workerRow(s, kind, w) {
     open ? el("div", { class: "devout" }, el("pre", { "data-wkout": key, tabindex: "0", "aria-label": `${host} ${WK_NAMES[kind].toLowerCase()} log` })) : null);
 }
 
+// Rust app without the reverb feature: add it to Cargo.toml, then switch Reverb on.
+async function addCargoFeature(host) {
+  await workerAction(host, "reverb", "/api/reverb/cargo-feature", {}, async (r) => {
+    cargoAsk.delete(host);
+    await api("POST", "/api/workers/reverb/switch", { site: host, on: true });
+    alertNote(r.changed ? `Added the reverb feature to ${host}'s Cargo.toml.${r.backup ? ` Previous Cargo.toml saved (${r.backup}).` : ""}` : `${host}'s Cargo.toml already had the reverb feature.`, "note info");
+  });
+}
+
+// Go and Rust apps: the queue runs inside the dev server, so there is no switch.
+function devQueueRow(s) {
+  return el("div", { class: "wk" },
+    el("div", { class: "wk-name" }, WK_NAMES.queue, el("span", { class: "muted" }, "Runs queued jobs")),
+    el("span"),
+    el("div", { class: "wk-info" }, el("span", { class: "wk-hint" }, "The queue worker runs with the dev server (",
+      el("code", {}, s.devCmd || "npm run dev"), ").")));
+}
+
 function workersBlock(s) {
   const w = detail.workers;
   if (!w?.laravel) return null;
   return el("section", { class: "sd-workers", "aria-labelledby": "wk-title" },
     el("div", { class: "sect-head" }, el("h2", { id: "wk-title" }, "Workers"),
       el("span", { class: "hint" }, "Background processes laman runs for this site while it runs")),
-    el("div", { class: "panel" }, workerRow(s, "queue", w.queue), workerRow(s, "reverb", w.reverb)));
+    el("div", { class: "panel" },
+      goRustKind(w.kind) ? (w.queue.mode === "dev" ? devQueueRow(s) : null) : workerRow(s, "queue", w.queue),
+      workerRow(s, "reverb", w.reverb)));
 }
 
 // ---- Site detail: Environment (.env) ----
@@ -2260,7 +2307,34 @@ const slug = (v) => v.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$
 // New project: a form above the sites list that runs `laman new` as the
 // background job. It is static markup, so polling redraws leave it alone;
 // its choices are filled in when it opens and when the starter changes.
-const LARAVEL = /^laravel/;
+const LARAVEL = /^laravel(?!-go$|-rust$)/;  // the PHP starters
+const GORUST = /^laravel-(go|rust)$/;       // Laravel for Go / Rust: PostgreSQL only, no PHP
+let newTool = null;      // /api/toolchain: {go, rust} facts, for the Go and Rust starters
+let newToolBusy = false; // the install button was clicked on this form
+const newToolFact = () => (GORUST.test($("nstarter").value) && newTool ? newTool[$("nstarter").value.slice(8)] : null);
+async function loadNewTool() {
+  try { newTool = await api("GET", "/api/toolchain"); } catch { newTool = null; }
+  drawNewTool();
+}
+// The line under the form for Go and Rust starters: the database they use, and the toolchain.
+function drawNewTool() {
+  const box = $("ntool"), starter = $("nstarter").value;
+  box.hidden = !GORUST.test(starter);
+  if (box.hidden) return;
+  const t = newToolFact(), busy = !!vers?.job?.running;
+  const name = starter === "laravel-go" ? "Go" : "Rust";
+  const kids = [el("span", {}, "Database: PostgreSQL. ")];
+  if (t && !t.ok) {
+    kids.push(el("span", { class: "wk-env warn" },
+      t.missing === "build-tools" ? "Laravel for Rust needs the Visual Studio Build Tools (C++)."
+        : t.version ? `Laravel for ${name} needs ${name} ${t.need} or newer.` : `${name} isn't installed. Laravel for ${name} needs ${name} ${t.need} or newer.`,
+      el("button", { type: "button", class: "inline", disabled: busy, onclick: () => {
+        newToolBusy = true;
+        act(() => api("POST", "/api/toolchain/install", { name: name.toLowerCase() }).then((j) => { vers.job = j; }));
+      } }, t.missing === "build-tools" ? "Install Build Tools" : `Install ${name}`)));
+  }
+  box.replaceChildren(...kids);
+}
 let newName = "";      // the project being created, until its job ends
 const serverReady = (kind) => {
   const v = vers?.versions.find((x) => x.kind === kind);
@@ -2268,6 +2342,8 @@ const serverReady = (kind) => {
 };
 function newOptions() {
   const starter = $("nstarter").value;
+  const gr = GORUST.test(starter);
+  if (gr) loadNewTool(); else drawNewTool();
   const fill = (sel, opts, keep) => {
     const was = keep ? sel.value : "";
     sel.replaceChildren(...opts.map(([value, text, off]) => el("option", { value, disabled: !!off }, text)));
@@ -2283,14 +2359,14 @@ function newOptions() {
       dbs.push(["sqlite", "SQLite (a file in the project)"]);
     }
   }
-  $("ndbf").hidden = dbs.length === 0;
+  $("ndbf").hidden = dbs.length === 0 || gr;
   fill($("ndb"), dbs, true);
   // PHP: the default, or pin the project to another installed version.
   const php = vers?.versions.find((v) => v.kind === "php");
   const def = short(status.php || php?.active || "");
   const lines = [...new Set((php?.installed || []).map((v) => short(v).split(".").slice(0, 2).join(".")))].reverse();
   const old = (v) => LARAVEL.test(starter) && newer("8.3", v);
-  $("nphpf").hidden = starter === "vite" || lines.length < 2;
+  $("nphpf").hidden = starter === "vite" || gr || lines.length < 2;
   fill($("nphp"), [["", `${def.split(".").slice(0, 2).join(".")} (default)`],
     ...lines.filter((l) => !def.startsWith(l + ".")).map((l) => [l, old(l) ? `${l} (Laravel needs 8.3+)` : l, old(l)])], true);
   // Folder: only when there is more than one project folder.
@@ -2322,9 +2398,9 @@ function newAddress() {
     line.replaceChildren(el("span", { class: "mono" }, host), " is already a site.");
     return;
   }
-  const slow = LARAVEL.test($("nstarter").value) || $("nstarter").value === "vite";
+  const slow = LARAVEL.test($("nstarter").value) || GORUST.test($("nstarter").value) || $("nstarter").value === "vite";
   line.replaceChildren("Creates ", el("span", { class: "mono" }, `${tidy(folder.dir)}\\${name}`), " at ",
-    el("span", { class: "mono" }, siteURL(host).replace(/\/$/, "")), slow ? ". Composer and npm take a minute or two." : ".");
+    el("span", { class: "mono" }, siteURL(host).replace(/\/$/, "")), slow ? (GORUST.test($("nstarter").value) ? ". The first build takes a few minutes." : ". Composer and npm take a minute or two.") : ".");
 }
 function openNew(on) {
   $("newproj").hidden = !on;
@@ -2354,9 +2430,20 @@ function drawNew() {
   if (!vers) return;
   const job = vers.job;
   const mine = newName && (job.running || job.error || job.message);
-  $("ncreate").disabled = job.running;
+  const tf = newToolFact();
+  $("ncreate").disabled = job.running || !!(tf && !tf.ok);
+  // A job started or ended: the toolchain line redraws (its button) or reads the toolchain again.
+  const wasBusy = $("ntool").dataset.busy === "1";
+  $("ntool").dataset.busy = job.running ? "1" : "";
+  if (wasBusy !== !!job.running && !$("ntool").hidden) { if (job.running) drawNewTool(); else loadNewTool(); }
   $("nname").readOnly = !!(newName && job.running);
-  if (!mine) { $("newjob").textContent = job.running ? "Another install is running…" : ""; return; }
+  if (!mine) {
+    // A toolchain install started from this form shows its progress and any error.
+    if (newToolBusy && !job.running && !job.error) newToolBusy = false;
+    $("newjob").className = "job" + (newToolBusy && job.error ? " err" : "");
+    $("newjob").textContent = job.running ? (newToolBusy ? job.message || "Installing…" : "Another install is running…") : newToolBusy ? job.error : "";
+    return;
+  }
   if (job.running) { $("newjob").className = "job"; $("newjob").textContent = `Creating ${newName}…`; return; }
   const name = newName;
   newName = "";
@@ -2892,7 +2979,7 @@ const stateDot = (state) => el("span", { class: "dot " + (state === "running" ? 
 const SERVICE_NAMES = { caddy: "Caddy (web)", mariadb: "MariaDB", postgres: "PostgreSQL", redis: "Redis", mailpit: "Mailpit" };
 const label = (name) => SERVICE_NAMES[name] || name;
 // Brand mark per component (versions and services tables, the rack).
-const KIND_MARK = { caddy: "caddy", php: "php", node: "node", mariadb: "mariadb", postgres: "postgres", redis: "redis", mailpit: "inbox" };
+const KIND_MARK = { caddy: "caddy", php: "php", node: "node", go: "go", rust: "rust", mariadb: "mariadb", postgres: "postgres", redis: "redis", mailpit: "inbox" };
 const named = (kind, text) => el("span", { class: "comp" }, brandIcon(KIND_MARK[kind] || "inbox"), text);
 
 // Stop / Start / Restart one server. Stopping lasts until Start or the

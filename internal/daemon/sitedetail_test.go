@@ -195,3 +195,41 @@ func TestLastLineSkipsComposerHint(t *testing.T) {
 		t.Errorf("lastLine = %q, want %q", got, want)
 	}
 }
+
+func TestSiteDetailToolchain(t *testing.T) {
+	oldGo, oldRust, oldBT := findGo, rustVersion, haveBuildTools
+	t.Cleanup(func() { findGo, rustVersion, haveBuildTools = oldGo, oldRust, oldBT })
+	findGo = func() (string, string) { return `C:\go\bin\go.exe`, "1.26.1" }
+	rustVersion = func() string { return "1.100.1" }
+	haveBuildTools = func() bool { return false }
+
+	goDir, rustDir, phpDir := t.TempDir(), t.TempDir(), t.TempDir()
+	d, _ := detailFixture(t,
+		sites.Site{Name: "g", Host: "g.test", Path: goDir, Kind: sites.KindGo},
+		sites.Site{Name: "r", Host: "r.test", Path: rustDir, Kind: sites.KindRust},
+		sites.Site{Name: "p", Host: "p.test", Path: phpDir, Kind: sites.KindPHP})
+	g := d.siteDetail(d.sites[0]).Toolchain
+	if g == nil || g.Name != "Go" || g.Version != "1.26.1" || g.Need != "1.27" || g.OK || g.Missing != "toolchain" {
+		t.Errorf("go toolchain = %+v", g)
+	}
+	r := d.siteDetail(d.sites[1]).Toolchain
+	if r == nil || r.Name != "Rust" || r.Need != "1.99" || r.OK || r.Missing != "build-tools" {
+		t.Errorf("rust toolchain = %+v", r)
+	}
+	haveBuildTools = func() bool { return true }
+	if r = d.siteDetail(d.sites[1]).Toolchain; !r.OK || r.Missing != "" {
+		t.Errorf("rust with build tools = %+v", r)
+	}
+	if p := d.siteDetail(d.sites[2]).Toolchain; p != nil {
+		t.Errorf("php toolchain = %+v, want nil", p)
+	}
+}
+
+func TestToolchainInstallBadName(t *testing.T) {
+	d := &daemon{cfg: config.Default()}
+	mux := http.NewServeMux()
+	d.versionRoutes(mux)
+	if rec := call(mux, "POST", "/api/toolchain/install", `{"name":"php"}`); rec.Code != http.StatusBadRequest {
+		t.Errorf("status %d, want 400", rec.Code)
+	}
+}

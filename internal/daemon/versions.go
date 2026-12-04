@@ -15,6 +15,7 @@ import (
 	"laman/internal/config"
 	"laman/internal/desktop"
 	"laman/internal/install"
+	"laman/internal/sites"
 )
 
 // Version switching for the dashboard and tray. Switching a database swaps
@@ -415,6 +416,34 @@ func (d *daemon) versionRoutes(mux *http.ServeMux) {
 		}
 		title := strings.TrimSpace("Installing " + kindNames[req.Kind] + " " + req.Line)
 		if err := d.runJob(title, args, after); err != nil {
+			fail(w, http.StatusConflict, "%v", err)
+			return
+		}
+		writeJSON(w, d.installJob.state())
+	})
+	// What the New project form checks before a Go or Rust starter.
+	mux.HandleFunc("GET /api/toolchain", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, map[string]*toolchainFact{"go": toolchainFor(sites.KindGo, ""), "rust": toolchainFor(sites.KindRust, "")})
+	})
+	mux.HandleFunc("POST /api/toolchain/install", func(w http.ResponseWriter, r *http.Request) {
+		var req struct{ Name string }
+		if err := readJSON(r, &req); err != nil {
+			fail(w, http.StatusBadRequest, "bad request")
+			return
+		}
+		var args []string
+		var title string
+		switch req.Name {
+		case "go":
+			args, title = []string{"install", "go"}, "Installing Go"
+		case "rust":
+			// --yes: no terminal to answer the Build Tools prompt.
+			args, title = []string{"install", "rust", "--yes"}, "Installing Rust"
+		default:
+			fail(w, http.StatusBadRequest, "unknown toolchain %q", req.Name)
+			return
+		}
+		if err := d.runJob(title, args, nil); err != nil {
 			fail(w, http.StatusConflict, "%v", err)
 			return
 		}
