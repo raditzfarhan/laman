@@ -300,6 +300,9 @@ func (d *daemon) goRustWorkersFact(f *workersFact, s sites.Site, cfg *config.Con
 		scheme, port := d.siteEndpoint(s.Host)
 		rv.URL = "ws" + strings.TrimPrefix(caddyconf.URL(s.Host, scheme == "https", port), "http") + "app"
 		rv.EnvMismatch = envMismatch(vals, reverbEnv(s.Host, scheme, port, rv.Port))
+		for _, kv := range reverbCredentials(vals) { // empty Reverb credentials
+			rv.EnvMismatch = append(rv.EnvMismatch, kv.Key)
+		}
 		if rv.EnvMismatch == nil {
 			rv.EnvMismatch = []string{}
 		}

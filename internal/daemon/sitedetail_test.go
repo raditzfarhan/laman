@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -320,5 +321,27 @@ func TestToolchainInstallDropsCache(t *testing.T) {
 	dropToolchainCache() // what the install job's after hook does
 	if g := toolchainFor(sites.KindGo, ""); !g.OK {
 		t.Errorf("go = %+v after drop", g)
+	}
+}
+
+// A Go app whose Reverb credentials are empty is not "set up": the missing
+// keys show as a mismatch so the Set up .env button appears.
+func TestGoReverbEnvNeedsCredentials(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, ".env", "APP_KEY=x\nREVERB_APP_ID=\nREVERB_APP_KEY=\nREVERB_APP_SECRET=s3\n"+
+		"BROADCAST_CONNECTION=reverb\nREVERB_HOST=127.0.0.1\nREVERB_PORT=8101\nREVERB_SCHEME=http\n"+
+		"REVERB_SERVER_HOST=127.0.0.1\nREVERB_SERVER_PORT=8101\nVITE_REVERB_HOST=g.test\nVITE_REVERB_PORT=8443\nVITE_REVERB_SCHEME=http\n")
+	d, mux := detailFixture(t, sites.Site{Name: "g", Host: "g.test", Path: dir, Kind: sites.KindGo})
+	d.cfg.HTTPSPort = 8443
+	d.certHosts = map[string]bool{"g.test": true}
+	d.cfg.Reverb = map[string]bool{"g": true}
+	d.cfg.ReverbPorts = map[string]int{"g": 8101}
+
+	var got siteDetail
+	json.Unmarshal(call(mux, "GET", "/api/sites/detail?site=g.test", "").Body.Bytes(), &got)
+	r := got.Workers.Reverb
+	want := []string{"VITE_REVERB_SCHEME", "REVERB_APP_ID", "REVERB_APP_KEY"}
+	if r.EnvOK || !reflect.DeepEqual(r.EnvMismatch, want) {
+		t.Errorf("env check: ok %v, mismatch %v, want %v", r.EnvOK, r.EnvMismatch, want)
 	}
 }
