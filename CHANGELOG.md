@@ -10,6 +10,8 @@ to the version and date, then tag.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-05
+
 ### Added
 
 - Laravel for Go and Laravel for Rust apps are found from the project folder
@@ -172,7 +174,8 @@ First public release.
 - Web dashboard, tray icon, setup program, and updates from the dashboard or
   `laman update`.
 
-[Unreleased]: https://github.com/raditzfarhan/laman/compare/v0.1.8...HEAD
+[Unreleased]: https://github.com/raditzfarhan/laman/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/raditzfarhan/laman/compare/v0.1.8...v0.2.0
 [0.1.8]: https://github.com/raditzfarhan/laman/compare/v0.1.7...v0.1.8
 [0.1.7]: https://github.com/raditzfarhan/laman/compare/v0.1.6...v0.1.7
 [0.1.6]: https://github.com/raditzfarhan/laman/compare/v0.1.5...v0.1.6
