@@ -10,6 +10,19 @@ to the version and date, then tag.
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-06
+
+### Added
+
+- Apps page: a **Check for updates** button looks up each app's newest
+  version right away instead of waiting for the hourly check.
+
+### Fixed
+
+- An app whose version lookup fails (for example, when GitHub is rate
+  limiting) keeps the newest version laman already knew, so its update
+  button no longer disappears.
+
 ## [0.2.0] - 2026-12-05
 
 ### Added
