@@ -3460,6 +3460,32 @@ async function checkUpdate() {
   render(true);
 }
 
+// Apps: look every app's newest version up now instead of waiting for the
+// daemon's hourly check.
+$("appcheck").addEventListener("click", async () => {
+  const b = $("appcheck");
+  b.disabled = true;
+  b.textContent = "Checking…";
+  try {
+    const before = apps ? apps.apps : [];
+    apps = await api("POST", "/api/apps/check");
+    const found = apps.apps.filter((a) => a.installed && a.latest && a.latest !== a.installed
+      && !before.some((o) => o.name === a.name && o.latest === a.latest));
+    const outdated = apps.apps.filter((a) => a.installed && a.latest && a.latest !== a.installed);
+    if (apps.failed && apps.failed.length) {
+      alertNote(`Couldn't check ${apps.failed.join(", ")}. Try again in a while.`);
+    } else if (found.length) {
+      alertNote(found.map((a) => `${a.title} ${a.latest} is available.`).join(" "), "note info");
+    } else {
+      alertNote(outdated.length ? "No newer versions since the last check." : "All installed apps are up to date.", "note info");
+    }
+    drawn.apps = "";
+    render(true);
+  } catch (e) { alertNote(e.message); }
+  b.disabled = false;
+  b.textContent = "Check for updates";
+});
+
 async function act(fn) {
   lastAct = Date.now();
   try { await fn(); } catch (e) { alertNote(e.message); }
